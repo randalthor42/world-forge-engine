@@ -21,15 +21,18 @@ npm run dev        # open the printed local address
 
 ## Scripts
 
-| Command                         | What it does                                                   |
-| ------------------------------- | -------------------------------------------------------------- |
-| `npm run dev`                   | Start the app with live reload                                 |
-| `npm run build`                 | Type check, then build the static app into `dist/`             |
-| `npm run preview`               | Serve the built app                                            |
-| `npm test`                      | Run the tests once (`npm run test:watch` to keep watching)     |
-| `npm run typecheck`             | Check the engine without browser types, then the whole project |
-| `npm run generate -- [options]` | Generate a world to a JSON file without opening the app        |
-| `npm run bench`                 | Time generation at 10,000 and 50,000 cells                     |
+| Command                         | What it does                                                         |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `npm run dev`                   | Start the app with live reload                                       |
+| `npm run build`                 | Type check, then build the static app into `dist/`                   |
+| `npm run preview`               | Serve the built app                                                  |
+| `npm test`                      | Run the tests once (`npm run test:watch` to keep watching)           |
+| `npm run typecheck`             | Check the engine without browser types, then the whole project       |
+| `npm run lint`                  | ESLint, including the project rules below                            |
+| `npm run format`                | Format everything with Prettier (`npm run format:check` only checks) |
+| `npm run check`                 | Type check, lint, format check and tests in one go                   |
+| `npm run generate -- [options]` | Generate a world to a JSON file without opening the app              |
+| `npm run bench`                 | Time generation at 10,000 and 50,000 cells                           |
 
 ### Generate from the command line
 
@@ -78,10 +81,18 @@ docs/          architecture note
 
 See [docs/architecture.md](docs/architecture.md) for how the parts fit together.
 
+## Code style
+
+- Comments are JSDoc blocks only (`/** ... */`). ESLint reports `//` and `/* */` comments.
+- `src/engine` and `src/world` may not use `Math.random`, `window`, `document` or `localStorage`.
+  ESLint, a test and a separate type check (`tsconfig.engine.json`) all enforce this.
+- Prettier formats the code with a line width of 120.
+
 ## Save files
 
 A save is one JSON object with `"format": "world-forge-world"` and a `"version"`. Values are
-stored column by column, and layers are stored by name (only `surface` today). Files are checked
+stored column by column, and layers are stored by name (only `surface` today). Positions are rounded
+to 3 decimals and values to 6 during generation, which keeps a 10,000-cell world at about 0.7 MB. Files are checked
 with Zod when opened, and broken or hand-edited files are refused with a list of what is wrong.
 Files from older versions are upgraded step by step when opened.
 

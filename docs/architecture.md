@@ -26,8 +26,9 @@ Nothing downstream writes back into the engine.
 | `src/render` | Three.js, the engine's read-only helpers | changing world data                |
 | `src/ui`     | everything above                         | generation work on the main thread |
 
-`tsconfig.engine.json` type checks `src/engine` and `src/world` with no DOM or Node types, and
-`tests/engine-purity.test.ts` fails if `Math.random`, `window`, `document` or browser imports appear there.
+`tsconfig.engine.json` type checks `src/engine` and `src/world` with no DOM or Node types,
+ESLint rejects `Math.random` and browser globals there, and `tests/engine-purity.test.ts` fails if
+they or browser imports appear.
 
 ## The world model: mesh and layers
 
@@ -92,18 +93,22 @@ another one draws. Later rules should use keys like `createRng(seed, "feature", 
 
 The pipeline reports when each step starts and finishes, with timings, for the progress list.
 
+Positions are rounded to 3 decimals and height and moisture to 6 (`src/engine/precision.ts`) as they
+are generated, so the world in memory and the world in a save file are identical and files stay short.
+
 ## Viewing
 
 The renderer draws each cell as a triangle fan with vertex colours, plus border lines, in an
-orthographic Three.js scene. It only renders when something changes. Hover and click use a
+orthographic Three.js scene. The flat arrays for this (`src/render/buffers.ts`, no Three.js inside)
+are built in the worker and transferred, not copied; a border shared by two cells is drawn once. It only renders when something changes. Hover and click use a
 uniform grid over cell centres (`SpatialGrid`); since cells are Voronoi regions, the nearest
 centre is the containing cell. Labels are drawn on a 2D canvas above the map from
 `world.features`, so they appear once features exist. PNG export combines both canvases.
 
 ## Workers and files
 
-The page sends `generate` and `open` requests to a Web Worker and receives progress and the
-finished world. Starting a new request stops the old worker, so a slow map never blocks a new one.
+The page sends `generate` and `open` requests to a Web Worker and receives progress, then the
+finished world, its cell outlines and its draw buffers. Starting a new request stops the old worker, so a slow map never blocks a new one.
 
 Save files are versioned (`SAVE_VERSION`). To change the format, add the new schema and a
 migration in `MIGRATIONS`; older files upgrade one version at a time. Opening a file rebuilds the
@@ -112,5 +117,6 @@ cell outlines from the saved positions and refuses files whose neighbours no lon
 ## Performance
 
 `npm run bench` on a typical laptop core: about 20 ms for 10,000 cells and about 100 ms for
-50,000, most of it in triangulation. The interface adds roughly 150 ms at 50,000 cells to copy the
-world from the worker and build the GPU buffers.
+50,000, most of it in triangulation. In the app, building draw buffers adds about 30 ms (10,000)
+to 150 ms (50,000) in the worker. The page itself pauses once, for about 75 ms at 50,000 cells,
+while the browser copies the world's cell objects out of the worker.
