@@ -11,14 +11,39 @@ files (forests, rivers, cities, ...) build on top of it later.
 - **Drawn by code:** every colour, line, texture and the compass are made by the app itself.
 - **Engine without a browser:** generation runs in Node, in a Web Worker, or in tests.
 
+## Contents
+
+- [Quick start](#quick-start)
+- [Scripts](#scripts)
+- [Using the app](#using-the-app)
+- [Tech stack](#tech-stack)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [Extending the engine](#extending-the-engine)
+- [Code style](#code-style)
+- [Save files](#save-files)
+- [Troubleshooting](#troubleshooting)
+- [Licence](#licence)
+
 ## Quick start
 
-Needs Node 22 and npm.
+Needs Node 22 or newer and npm. No other tools, accounts or keys.
 
 ```bash
-npm install
-npm run dev        # open the printed local address
+git clone https://github.com/randalthor42/world-forge-engine.git
+cd world-forge-engine
+npm ci             # install the exact versions from package-lock.json
+npm run dev        # open the printed local address (usually http://localhost:5173)
 ```
+
+To build and serve the static app instead:
+
+```bash
+npm run build      # output in dist/
+npm run preview    # usually http://localhost:4173
+```
+
+`dist/` is a plain static site with relative paths, so it can be served from any folder or web host.
 
 ## Scripts
 
@@ -41,7 +66,7 @@ npm run dev        # open the printed local address
 npm run generate -- --seed misty-vale --cells 20000 --sea-level 0.42 --roughness 0.6 --out worlds/misty.json
 ```
 
-All options are optional. Without `--seed` a random seed is picked and printed. Without
+All options are optional; `--help` lists them and `--quiet` prints nothing but errors. Without `--seed` a random seed is picked and printed. Without
 `--out` the file goes to `worlds/<seed>.json` (ignored by git). Bad values are rejected with
 the same messages as in the app. The file can be opened in the app with **Openâ€¦**.
 
@@ -71,6 +96,21 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 | `Esc`               | Clear the selection                                            |
 | `?`                 | List the shortcuts                                             |
 
+## Tech stack
+
+| Part        | Tool                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| Language    | TypeScript 5.9 in strict mode                                                |
+| Build       | Vite 7 (the app and the Web Worker)                                          |
+| Drawing     | Three.js (cells, with software WebGL) and 2D canvas (coastline, frame, text) |
+| Mesh        | Delaunator (Delaunay triangles, turned into Voronoi cells)                   |
+| Randomness  | Alea seeded random numbers, one stream per generation step                   |
+| Save checks | Zod                                                                          |
+| Quality     | Vitest, ESLint, Prettier, tsx for the scripts                                |
+
+All dependencies use permissive licences (MIT, ISC, BSD, Apache 2.0 or Unlicense). Check with
+`npm ls --all` before adding one, and do not add packages that need a network, a GPU or native builds.
+
 ## Project layout
 
 ```
@@ -84,6 +124,73 @@ docs/          architecture note
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how the parts fit together.
+
+## Development
+
+### Workflow
+
+1. Branch from `master` with a `feature/`, `fix/` or `chore/` prefix, for example `feature/rivers`.
+2. Commit in the conventional style: `feature:`, `fix:`, `chore:`, `docs:`, `test:` or `refactor:`.
+3. Run `npm run check` (and `npm run build` for page changes) before pushing. Everything must pass.
+4. Open a pull request into `master`.
+
+### Testing
+
+```bash
+npm test                              # all tests once
+npm run test:watch                    # rerun on change
+npx vitest run tests/save.test.ts     # one file
+npx vitest run -t "round trip"        # tests whose name matches
+```
+
+Tests run in Node with no browser. They cover:
+
+- the same seed always giving the same world
+- mesh neighbours always going both ways
+- save files surviving a round trip, and broken files being refused
+- setting limits
+- the drawing buffers, map styles and camera
+- the engine never touching browser globals
+
+`tests/helpers.ts` has `smallWorld()` for a quick test world. Check the page itself with `npm run dev`:
+generate, change styles, zoom, save, open and export.
+
+### Speed
+
+`npm run bench` times each step. As a guide, generation takes about 20 ms at 10,000 cells and about
+100 ms at 50,000. Generation runs in a Web Worker, so the page stays responsive.
+
+## Extending the engine
+
+The base app is built so new features plug in rather than edit existing classes.
+
+**A generation step** (rivers, biomes, ...) implements `GenerationStep` from `src/engine/pipeline.ts`:
+
+```ts
+export class BiomeStep implements GenerationStep {
+  readonly id = "biomes";
+  readonly label = "Biomes";
+
+  run({ state, rng }: StepContext): void {
+    const surface = need(state.surface, "surface");
+    for (const cell of surface) {
+      /** Read height and moisture, write tags. Use rng, never Math.random. */
+    }
+  }
+}
+```
+
+Add it to `defaultSteps()` in `src/engine/world-generator.ts`. Each step gets its own random
+stream, so adding one does not change the steps before it. Data that must be saved goes into the
+world model (`src/world/types.ts`) and the save format (`src/world/save.ts`). Raise `SAVE_VERSION`
+and register a migration so older files still open.
+
+**A map style** implements `MapStyle` (`src/render/map-style.ts`) and is added to
+`StyleRegistry.standard()`. A new painted look only needs a new palette preset in
+`src/render/painted-style.ts`.
+
+**A map overlay** (labels, symbols, routes) implements `OverlayLayer` (`src/render/overlay.ts`) and
+is added to the overlay in `MapRenderer`.
 
 ## Code style
 
@@ -99,6 +206,16 @@ stored column by column, and layers are stored by name (only `surface` today). P
 to 3 decimals and values to 6 during generation, which keeps a 10,000-cell world at about 0.7 MB. Files are checked
 with Zod when opened, and broken or hand-edited files are refused with a list of what is wrong.
 Files from older versions are upgraded step by step when opened.
+
+## Troubleshooting
+
+| Problem                             | Fix                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| The map area stays blank            | The browser needs WebGL. Software WebGL works; check that it is not turned off in the browser settings. |
+| `npm ci` complains about Node       | Use Node 22 or newer (`node --version`).                                                                |
+| A saved file will not open          | The message lists what is wrong. Files are checked strictly, so hand edits must keep the format.        |
+| `npm run check` fails on formatting | Run `npm run format`, then check again.                                                                 |
+| ESLint reports a `//` comment       | Use a `/** ... */` block instead.                                                                       |
 
 ## Licence
 
