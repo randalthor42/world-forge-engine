@@ -140,7 +140,7 @@ See [docs/architecture.md](docs/architecture.md) for how the parts fit together.
 npm test                              # all tests once
 npm run test:watch                    # rerun on change
 npx vitest run tests/save.test.ts     # one file
-npx vitest run -t "round trip"        # tests whose name matches
+npx vitest run -t "same seed"         # tests whose name matches
 ```
 
 Tests run in Node with no browser. They cover:
@@ -172,7 +172,7 @@ export class BiomeStep implements GenerationStep {
   readonly label = "Biomes";
 
   run({ state, rng }: StepContext): void {
-    const surface = need(state.surface, "surface");
+    const surface = need(state.surface, "surface", this.id);
     for (const cell of surface) {
       /** Read height and moisture, write tags. Use rng, never Math.random. */
     }
