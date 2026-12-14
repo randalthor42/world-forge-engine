@@ -87,12 +87,9 @@ export class GenerationClient {
     }
     this.pending = null;
     if (message.kind === "error") pending.reject(new TaskError(message.problems));
-    else
-      pending.resolve({
-        world: message.world,
-        polygons: message.polygons,
-        timings: message.timings,
-        totalMs: message.totalMs,
-      });
+    else {
+      const { id, kind, ...loaded } = message;
+      pending.resolve(loaded);
+    }
   }
 }

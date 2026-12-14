@@ -52,8 +52,6 @@ export class App {
     void this.generate();
   }
 
-  /** Actions */
-
   async generate(): Promise<void> {
     const seed = validateSeed(this.seedInput.value);
     const settings = validateSettings(this.settingsForm.read());
@@ -119,11 +117,9 @@ export class App {
     renderLegend(byId("legend"), mode, this.world?.seaLevel ?? defaultSettings().seaLevel);
   }
 
-  /** Helpers */
-
   private useWorld(result: LoadedWorld, detail: string): void {
     this.world = result.world;
-    this.renderer.setWorld(result.world, result.polygons);
+    this.renderer.setWorld(result.world, result.polygons, result.buffers);
     this.renderer.setLayer(this.layer);
     this.progress.finish(result.timings, result.totalMs, detail);
     this.setBusy(false);

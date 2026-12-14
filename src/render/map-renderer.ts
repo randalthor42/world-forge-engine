@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { CellPolygons } from "../engine/mesh";
 import { SpatialGrid } from "../engine/spatial";
 import type { Layer, World } from "../world/types";
+import { buildCellBuffers, type CellBuffers } from "./buffers";
 import { cellColour, type ViewMode } from "./palettes";
 
 export interface MapRendererOptions {
@@ -33,6 +34,7 @@ export class MapRenderer {
 
   private world: World | null = null;
   private polygons: CellPolygons | null = null;
+  private buffers: CellBuffers | null = null;
   private grid: SpatialGrid | null = null;
   private layer: Layer = "surface";
   private mode: ViewMode = "terrain";
@@ -93,9 +95,11 @@ export class MapRenderer {
     this.resize();
   }
 
-  /** Data */
-
-  setWorld(world: World, polygons: CellPolygons): void {
+  /**
+   * Show a world. Pass `buffers` when they were already built (for example in the worker);
+   * otherwise they are built here.
+   */
+  setWorld(world: World, polygons: CellPolygons, buffers?: CellBuffers): void {
     this.world = world;
     this.polygons = polygons;
     this.grid = new SpatialGrid(
@@ -106,7 +110,7 @@ export class MapRenderer {
     );
     this.hovered = null;
     this.selected = null;
-    this.rebuild();
+    this.rebuild(buffers ?? buildCellBuffers(world.mesh, polygons));
     this.fit();
   }
 
@@ -151,8 +155,6 @@ export class MapRenderer {
   get selectedCell(): number | null {
     return this.selected;
   }
-
-  /** View */
 
   fit(): void {
     const w = this.world?.width ?? 1;
@@ -210,8 +212,6 @@ export class MapRenderer {
     this.labelCanvas.remove();
   }
 
-  /** Internals */
-
   private toMap(px: number, py: number): { x: number; y: number } {
     return {
       x: this.centreX + (px - this.width / 2) / this.scale,
@@ -268,46 +268,19 @@ export class MapRenderer {
     this.borders = null;
   }
 
-  /** Build the cell fill (a triangle fan per cell) and the border lines. */
-  private rebuild(): void {
+  /** Upload the cell fill (a triangle fan per cell) and the border lines. */
+  private rebuild(buffers: CellBuffers): void {
     this.clearMeshes();
-    const world = this.world;
-    const polys = this.polygons;
-    if (!world || !polys) return;
-    const n = world.mesh.length;
-    const { offsets, vertices } = polys;
-
-    const vertexCount = n + offsets[n]!;
-    const positions = new Float32Array(vertexCount * 3);
-    const indices: number[] = [];
-    const lines: number[] = [];
-    let v = 0;
-    for (let i = 0; i < n; i++) {
-      const cell = world.mesh[i]!;
-      const centre = v;
-      positions.set([cell.x, -cell.y, 0], v * 3);
-      v++;
-      const start = offsets[i]!;
-      const count = offsets[i + 1]! - start;
-      for (let k = 0; k < count; k++) {
-        const x = vertices[2 * (start + k)]!;
-        const y = vertices[2 * (start + k) + 1]!;
-        positions.set([x, -y, 0], v * 3);
-        const next = (k + 1) % count;
-        indices.push(centre, centre + 1 + k, centre + 1 + next);
-        lines.push(x, -y, 1, vertices[2 * (start + next)]!, -vertices[2 * (start + next) + 1]!, 1);
-        v++;
-      }
-    }
-
+    this.buffers = buffers;
+    const vertexCount = buffers.positions.length / 3;
     const fill = new THREE.BufferGeometry();
-    fill.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    fill.setAttribute("position", new THREE.BufferAttribute(buffers.positions, 3));
     fill.setAttribute("color", new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
-    fill.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+    fill.setIndex(new THREE.BufferAttribute(buffers.indices, 1));
     this.cells = new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 
     const edge = new THREE.BufferGeometry();
-    edge.setAttribute("position", new THREE.BufferAttribute(new Float32Array(lines), 3));
+    edge.setAttribute("position", new THREE.BufferAttribute(buffers.borders, 3));
     this.borders = new THREE.LineSegments(
       edge,
       new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }),
@@ -319,16 +292,19 @@ export class MapRenderer {
 
   private recolour(): void {
     const world = this.world;
-    const polys = this.polygons;
-    if (!world || !polys || !this.cells) return;
+    const buffers = this.buffers;
+    if (!world || !buffers || !this.cells) return;
     const layer = world.layers[this.layer];
     const colours = this.cells.geometry.getAttribute("color") as THREE.BufferAttribute;
     const data = colours.array as Float32Array;
-    let v = 0;
+    const offsets = buffers.vertexOffsets;
     for (let i = 0; i < world.mesh.length; i++) {
-      const rgb = cellColour(this.mode, layer[i]!, world.seaLevel);
-      const count = 1 + polys.offsets[i + 1]! - polys.offsets[i]!;
-      for (let k = 0; k < count; k++, v++) data.set(rgb, v * 3);
+      const [r, g, b] = cellColour(this.mode, layer[i]!, world.seaLevel);
+      for (let v = offsets[i]!; v < offsets[i + 1]!; v++) {
+        data[v * 3] = r;
+        data[v * 3 + 1] = g;
+        data[v * 3 + 2] = b;
+      }
     }
     colours.needsUpdate = true;
     this.requestRender();

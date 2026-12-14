@@ -1,4 +1,5 @@
 import type { CellPolygons } from "../engine/mesh";
+import type { CellBuffers } from "../render/buffers";
 import type { ProgressEvent, StepTiming } from "../engine/pipeline";
 import type { World, WorldSettings } from "../world/types";
 
@@ -9,6 +10,7 @@ export type WorkerRequest =
 export interface LoadedWorld {
   world: World;
   polygons: CellPolygons;
+  buffers: CellBuffers;
   timings: StepTiming[];
   totalMs: number;
 }
