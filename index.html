@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>World Forge</title>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar" aria-label="Controls">
+        <header class="brand">
+          <h1>World Forge</h1>
+          <p>Fantasy maps from a seed</p>
+        </header>
+
+        <section class="group" aria-labelledby="seed-heading">
+          <h2 id="seed-heading">Seed</h2>
+          <div class="seed-row">
+            <input id="seed" type="text" spellcheck="false" autocomplete="off" maxlength="64" aria-label="Seed" />
+            <button id="random-seed" type="button" title="Random seed and new map (R)">Random</button>
+          </div>
+          <button id="new-map" type="button" class="primary" title="Generate with this seed and these settings (N)">New map</button>
+        </section>
+
+        <section class="group" aria-labelledby="settings-heading">
+          <div class="group-head">
+            <h2 id="settings-heading">Settings</h2>
+            <button id="reset-all" type="button" class="link">Reset all</button>
+          </div>
+          <div id="settings"></div>
+        </section>
+
+        <section class="group" aria-labelledby="view-heading">
+          <h2 id="view-heading">View</h2>
+          <div id="view-modes" class="segmented" role="radiogroup" aria-label="Map colouring"></div>
+          <label class="check"><input id="show-borders" type="checkbox" checked /> Cell borders <kbd>B</kbd></label>
+          <label class="check"><input id="show-labels" type="checkbox" checked /> Labels <kbd>L</kbd></label>
+          <button id="fit" type="button" title="Fit to screen (F)">Fit to screen</button>
+        </section>
+
+        <section class="group" aria-labelledby="file-heading">
+          <h2 id="file-heading">File</h2>
+          <div class="button-row">
+            <button id="save" type="button" title="Save the world as JSON (Ctrl+S)">Save</button>
+            <button id="load" type="button" title="Open a saved world (Ctrl+O)">Open…</button>
+            <button id="export" type="button" title="Export the current view as PNG (E)">PNG</button>
+          </div>
+          <input id="load-file" type="file" accept=".json,application/json" hidden />
+        </section>
+
+        <section class="group" aria-labelledby="progress-heading">
+          <h2 id="progress-heading">Generation</h2>
+          <ol id="progress" class="progress" aria-live="polite"></ol>
+          <p id="summary" class="muted"></p>
+        </section>
+
+        <footer class="hint">Press <kbd>?</kbd> for keyboard shortcuts.</footer>
+      </aside>
+
+      <main class="stage">
+        <div id="map" class="map" aria-label="Map"></div>
+        <div id="busy" class="busy" hidden>Generating…</div>
+        <div id="errors" class="errors" role="alert" hidden></div>
+        <div id="legend" class="legend"></div>
+        <div id="hover" class="hover-info" aria-live="off"></div>
+        <aside id="cell-panel" class="cell-panel" aria-label="Selected cell" hidden></aside>
+      </main>
+    </div>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <h2 id="help-title">Keyboard shortcuts</h2>
+      <dl id="help-list" class="shortcuts"></dl>
+      <form method="dialog"><button type="submit">Close</button></form>
+    </dialog>
+
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>
