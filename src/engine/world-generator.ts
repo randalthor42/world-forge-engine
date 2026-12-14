@@ -12,7 +12,7 @@ import { CellsStep } from "./steps/cells";
 import { HeightStep } from "./steps/height";
 import { MoistureStep } from "./steps/moisture";
 import { PointsStep } from "./steps/points";
-import { WorldInputValidator } from "../world/settings";
+import { WorldInputValidator, type InputChecker } from "../world/settings";
 import { MAP_HEIGHT, MAP_WIDTH, type World, type WorldSettings } from "../world/types";
 
 export class GenerationError extends Error {
@@ -33,9 +33,14 @@ export interface GenerateOptions {
   onProgress?: ProgressListener;
 }
 
+/** Makes a world from a seed and settings. */
+export interface WorldBuilder {
+  generate(seed: string, settings: WorldSettings, options?: GenerateOptions): GenerationResult;
+}
+
 export interface WorldGeneratorDeps {
   steps?: readonly GenerationStep[];
-  validator?: WorldInputValidator;
+  validator?: InputChecker;
   clock?: Clock;
 }
 
@@ -49,9 +54,9 @@ export function defaultSteps(): GenerationStep[] {
  * the same world. The steps, validator and clock are injected, so later work
  * extends generation by passing more steps rather than editing this class.
  */
-export class WorldGenerator {
+export class WorldGenerator implements WorldBuilder {
   private readonly pipeline: GenerationPipeline;
-  private readonly validator: WorldInputValidator;
+  private readonly validator: InputChecker;
   private readonly clock: Clock;
 
   constructor(deps: WorldGeneratorDeps = {}) {

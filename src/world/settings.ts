@@ -106,8 +106,13 @@ export class IssueFormatter {
   }
 }
 
+/** Checks a seed and settings together and lists every problem. */
+export interface InputChecker {
+  check(seed: unknown, settings: unknown): Validated<{ seed: string; settings: WorldSettings }>;
+}
+
 /** Checks a seed and settings typed by a user, read from storage or passed on the command line. */
-export class WorldInputValidator {
+export class WorldInputValidator implements InputChecker {
   private readonly formatter = new IssueFormatter(false);
 
   settings(input: unknown): Validated<WorldSettings> {
@@ -139,8 +144,13 @@ const SEED_WORDS =
     " ",
   );
 
+/** Gives a new seed whenever one is needed. */
+export interface SeedSource {
+  next(): string;
+}
+
 /** Makes friendly seeds such as "frost-vale-4821" from a random source it is given. */
-export class SeedNamer {
+export class SeedNamer implements SeedSource {
   constructor(private readonly random: () => number) {}
 
   next(): string {

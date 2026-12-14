@@ -1,4 +1,4 @@
-import { WorldInputValidator } from "../world/settings";
+import { WorldInputValidator, type InputChecker } from "../world/settings";
 import type { WorldSettings } from "../world/types";
 
 /** The part of the browser's Storage this app uses, so tests can pass an in-memory one. */
@@ -12,13 +12,19 @@ export interface Remembered {
   settings: WorldSettings;
 }
 
+/** Keeps the last seed and settings between visits. */
+export interface SettingsStore {
+  load(): Remembered | null;
+  save(value: Remembered): void;
+}
+
 /** Remembers the last seed and settings between visits. Anything invalid in storage is ignored. */
-export class SettingsMemory {
+export class SettingsMemory implements SettingsStore {
   private static readonly KEY = "world-forge:last";
 
   constructor(
     private readonly store: KeyValueStore,
-    private readonly validator = new WorldInputValidator(),
+    private readonly validator: InputChecker = new WorldInputValidator(),
   ) {}
 
   load(): Remembered | null {

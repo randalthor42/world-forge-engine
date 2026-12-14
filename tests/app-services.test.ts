@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SystemClock } from "../src/engine/clock";
-import { WorldGenerator } from "../src/engine/world-generator";
-import { WorldLoader } from "../src/engine/world-loader";
+import { WorldGenerator, type WorldBuilder } from "../src/engine/world-generator";
+import { WorldLoader, type WorldReader } from "../src/engine/world-loader";
+import type { Coastlines, MapArtBuilder } from "../src/render/coastline-builder";
 import { defaultSettings } from "../src/world/settings";
 import type { WorkerResponse } from "../src/ui/protocol";
 import { SettingsMemory, type KeyValueStore } from "../src/ui/storage";
@@ -80,5 +81,34 @@ describe("worker host", () => {
     h.handle({ id: 3, kind: "generate", seed: "", settings: defaultSettings() });
     const bad = replies.at(-1)!.message;
     expect(bad.kind === "error" && bad.problems).toEqual(["Seed must not be empty"]);
+  });
+
+  it("works with any builder, reader and art builder that keep the contracts", () => {
+    const real = new WorldGenerator();
+    const built: string[] = [];
+    const builder: WorldBuilder = {
+      generate: (seed, settings, options) => {
+        built.push(seed);
+        return real.generate(seed, settings, options);
+      },
+    };
+    const reader: WorldReader = {
+      load: () => {
+        throw new Error("not used here");
+      },
+    };
+    const art: Coastlines = { coast: [], shelves: [], levels: [], waves: [1, 2] };
+    const artBuilder: MapArtBuilder = { build: () => art };
+    const replies: WorkerResponse[] = [];
+    const h = new WorkerHost(builder, reader, new SystemClock(), (message) => replies.push(message), artBuilder);
+
+    h.handle({ id: 4, kind: "generate", seed: "fake", settings: { ...defaultSettings(), cells: 1_000 } });
+    const done = replies.at(-1)!;
+    expect(built).toEqual(["fake"]);
+    expect(done.kind === "done" && done.coastlines).toBe(art);
+
+    h.handle({ id: 5, kind: "open", text: "{}" });
+    const failed = replies.at(-1)!;
+    expect(failed.kind === "error" && failed.problems.join(" ")).toMatch(/not used here/);
   });
 });

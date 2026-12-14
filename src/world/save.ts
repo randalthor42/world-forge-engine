@@ -170,12 +170,19 @@ export class SaveConsistencyCheck {
   }
 }
 
+/** Turns a world into text and back. Another save format or version is another codec. */
+export interface WorldCodec {
+  toText(world: World): string;
+  /** Throws SaveFileError with readable problems when the text is not a valid world. */
+  fromText(text: string): World;
+}
+
 /**
  * Converts worlds to and from save files. Parsing goes: JSON, format check,
  * upgrade to the current version, schema check, consistency check, then the
  * world. Every failure becomes a SaveFileError with readable problems.
  */
-export class WorldSerializer {
+export class WorldSerializer implements WorldCodec {
   private readonly formatter = new IssueFormatter(true);
 
   constructor(

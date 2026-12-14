@@ -1,28 +1,33 @@
-import { MapRenderer } from "../render/map-renderer";
+import { MapRenderer, type MapRendererOptions, type MapView } from "../render/map-renderer";
 import { StyleRegistry, type MapStyle } from "../render/map-style";
-import { WorldSerializer } from "../world/save";
-import { defaultSettings, SeedNamer, WorldInputValidator } from "../world/settings";
+import { WorldSerializer, type WorldCodec } from "../world/save";
+import { defaultSettings, SeedNamer, WorldInputValidator, type InputChecker, type SeedSource } from "../world/settings";
 import type { Layer, World } from "../world/types";
 import { CellPanel } from "./cell-panel";
-import { byId, el, FileDownloader } from "./dom";
+import { byId, el, FileDownloader, type Downloader } from "./dom";
 import { ErrorBanner } from "./error-banner";
 import { LegendView } from "./legend";
 import { ProgressView } from "./progress";
 import type { WorldPayload } from "./protocol";
 import { SettingsForm } from "./settings-form";
 import { ctrlKey, plainKey, ShortcutManager } from "./shortcuts";
-import { SettingsMemory } from "./storage";
-import { CancelledError, GenerationClient, TaskError } from "./worker-client";
+import { SettingsMemory, type SettingsStore } from "./storage";
+import { CancelledError, GenerationClient, TaskError, type WorldSource } from "./worker-client";
 
-/** Everything the app is built from. Tests or other pages can pass their own parts. */
+/**
+ * Everything the app is built from, each named by what it does rather than how.
+ * Tests or other pages can pass their own parts.
+ */
 export interface AppParts {
-  client: GenerationClient;
+  client: WorldSource;
   styles: StyleRegistry;
-  serializer: WorldSerializer;
-  validator: WorldInputValidator;
-  memory: SettingsMemory;
-  seeds: SeedNamer;
-  downloader: FileDownloader;
+  serializer: WorldCodec;
+  validator: InputChecker;
+  memory: SettingsStore;
+  seeds: SeedSource;
+  downloader: Downloader;
+  /** Makes the map view inside the given element. */
+  createMap: (container: HTMLElement, options: MapRendererOptions) => MapView;
 }
 
 export function defaultAppParts(): AppParts {
@@ -34,6 +39,7 @@ export function defaultAppParts(): AppParts {
     memory: new SettingsMemory(localStorage),
     seeds: new SeedNamer(Math.random),
     downloader: new FileDownloader(),
+    createMap: (container, options) => new MapRenderer(container, options),
   };
 }
 
@@ -43,7 +49,7 @@ export function defaultAppParts(): AppParts {
  * and layer, and leaves drawing, validation and storage to the parts it was given.
  */
 export class App {
-  private readonly renderer: MapRenderer;
+  private readonly renderer: MapView;
   private readonly settingsForm: SettingsForm;
   private readonly progress = new ProgressView(byId("progress"), byId("summary"));
   private readonly errors = new ErrorBanner(byId("errors"));
@@ -64,7 +70,7 @@ export class App {
 
   constructor(private readonly parts: AppParts = defaultAppParts()) {
     this.style = parts.styles.default;
-    this.renderer = new MapRenderer(byId("map"), {
+    this.renderer = parts.createMap(byId("map"), {
       style: this.style,
       onHover: (id) => this.showHover(id),
       onSelect: (id) => this.showCell(id),

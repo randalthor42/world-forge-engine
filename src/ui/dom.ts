@@ -19,8 +19,13 @@ export function byId<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
+/** Hands a file the app made to the user. */
+export interface Downloader {
+  save(blob: Blob, filename: string): void;
+}
+
 /** Saves files the app creates (worlds, images) through the browser's download. */
-export class FileDownloader {
+export class FileDownloader implements Downloader {
   save(blob: Blob, filename: string): void {
     const url = URL.createObjectURL(blob);
     const a = el("a", { attrs: { href: url, download: filename } });

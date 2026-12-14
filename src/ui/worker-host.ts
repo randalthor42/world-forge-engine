@@ -1,11 +1,11 @@
 import type { Clock } from "../engine/clock";
 import type { CellPolygons } from "../engine/mesh";
 import type { StepTiming } from "../engine/pipeline";
-import type { WorldGenerator } from "../engine/world-generator";
+import type { WorldBuilder } from "../engine/world-generator";
 import { GenerationError } from "../engine/world-generator";
-import type { WorldLoader } from "../engine/world-loader";
+import type { WorldReader } from "../engine/world-loader";
 import { buildCellBuffers } from "../render/buffers";
-import { CoastlineBuilder } from "../render/coastline-builder";
+import { CoastlineBuilder, type MapArtBuilder } from "../render/coastline-builder";
 import { SaveFileError } from "../world/save";
 import type { World } from "../world/types";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
@@ -19,11 +19,11 @@ export type Reply = (message: WorkerResponse, transfer?: Transferable[]) => void
  */
 export class WorkerHost {
   constructor(
-    private readonly generator: WorldGenerator,
-    private readonly loader: WorldLoader,
+    private readonly generator: WorldBuilder,
+    private readonly loader: WorldReader,
     private readonly clock: Clock,
     private readonly reply: Reply,
-    private readonly coastlines: CoastlineBuilder = new CoastlineBuilder(),
+    private readonly coastlines: MapArtBuilder = new CoastlineBuilder(),
   ) {}
 
   handle(request: WorkerRequest): void {

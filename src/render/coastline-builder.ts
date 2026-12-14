@@ -42,13 +42,18 @@ const DEFAULTS: CoastlineOptions = {
   waveDistance: 7,
 };
 
+/** Makes the lines and marks of the map art for a world. Rivers or lakes could add their own later. */
+export interface MapArtBuilder {
+  build(world: World, polygons: CellPolygons): Coastlines;
+}
+
 /**
  * Traces everything the painted map styles draw: the coastline, the shelves of
  * lighter water around it, the outlines of each land height level and the
  * wave marks. Pure work with no drawing, so the worker does it and sends the
  * result with the draw buffers. Wave marks come from the seed, so they never move.
  */
-export class CoastlineBuilder {
+export class CoastlineBuilder implements MapArtBuilder {
   private readonly options: CoastlineOptions;
 
   constructor(options: Partial<CoastlineOptions> = {}) {

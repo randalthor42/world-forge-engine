@@ -20,6 +20,21 @@ export interface MapRendererOptions {
   onSelect?: (cellId: number | null) => void;
 }
 
+/** What the rest of the app may ask of the map view. Another renderer, or a fake in tests, implements this. */
+export interface MapView {
+  readonly selectedCell: number | null;
+  setWorld(world: World, polygons: CellPolygons, buffers?: CellBuffers, coastlines?: Coastlines): void;
+  setLayer(layer: Layer): void;
+  setStyle(style: MapStyle): void;
+  setBordersVisible(visible: boolean): void;
+  setLabelsVisible(visible: boolean): void;
+  setSelected(cellId: number | null): void;
+  fit(): void;
+  zoomBy(factor: number): void;
+  exportPng(): Promise<Blob>;
+  dispose(): void;
+}
+
 const BACKGROUND = 0x0e1620;
 const DECORATIONS: readonly DecorationId[] = ["paper", "vignette", "waves", "coastline", "frame", "compass", "scale"];
 
@@ -34,7 +49,7 @@ const DECORATIONS: readonly DecorationId[] = ["paper", "vignette", "waves", "coa
  *
  * Map coordinates have y pointing down; the scene has y up, so geometry is stored with y negated.
  */
-export class MapRenderer {
+export class MapRenderer implements MapView {
   readonly canvas: HTMLCanvasElement;
   readonly camera = new MapCamera();
   private readonly renderer: THREE.WebGLRenderer;

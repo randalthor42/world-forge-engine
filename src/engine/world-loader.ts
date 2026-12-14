@@ -1,10 +1,15 @@
 import { VoronoiMeshBuilder, type CellPolygons, type MeshBuilder } from "./mesh";
-import { SaveFileError, WorldSerializer } from "../world/save";
+import { SaveFileError, WorldSerializer, type WorldCodec } from "../world/save";
 import type { World } from "../world/types";
 
 export interface LoadedWorld {
   world: World;
   polygons: CellPolygons;
+}
+
+/** Opens a world from saved text, ready to draw. */
+export interface WorldReader {
+  load(text: string): LoadedWorld;
 }
 
 /**
@@ -13,9 +18,9 @@ export interface LoadedWorld {
  * neighbours must match the saved ones, which catches files whose positions and
  * neighbours were edited apart.
  */
-export class WorldLoader {
+export class WorldLoader implements WorldReader {
   constructor(
-    private readonly serializer: WorldSerializer = new WorldSerializer(),
+    private readonly serializer: WorldCodec = new WorldSerializer(),
     private readonly meshBuilder: MeshBuilder = new VoronoiMeshBuilder(),
   ) {}
 

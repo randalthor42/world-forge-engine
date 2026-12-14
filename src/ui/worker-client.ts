@@ -27,7 +27,13 @@ interface Pending {
  * Talks to the generation worker. Only one job runs at a time: starting a new
  * one stops the old worker, so a slow 50,000-cell map never blocks a new seed.
  */
-export class GenerationClient {
+/** Where the app gets worlds from: generated from a seed or opened from a save file. */
+export interface WorldSource {
+  generate(seed: string, settings: WorldSettings, onProgress?: (event: ProgressEvent) => void): Promise<WorldPayload>;
+  open(text: string): Promise<WorldPayload>;
+}
+
+export class GenerationClient implements WorldSource {
   private worker: Worker | null = null;
   private pending: Pending | null = null;
   private nextId = 1;

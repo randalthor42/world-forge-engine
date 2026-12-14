@@ -1,7 +1,7 @@
 import { RandomStreams } from "../engine/random";
 import { WorldScale } from "../world/scale";
 import { toMapSpace, toPath } from "./canvas-paths";
-import { CoastlineBuilder, type Coastlines } from "./coastline-builder";
+import { CoastlineBuilder, type Coastlines, type MapArtBuilder } from "./coastline-builder";
 import { DEFAULT_INK, type InkColours, type StyleLook } from "./map-style";
 import type { OverlayFrame, OverlayLayer, WorldDrawData } from "./overlay";
 
@@ -17,7 +17,7 @@ export class CoastlineLayer implements OverlayLayer {
   private lines: Coastlines | null = null;
   private paths: { coast: Path2D; rings: Path2D[] } | null = null;
 
-  constructor(private readonly builder: CoastlineBuilder = new CoastlineBuilder()) {}
+  constructor(private readonly builder: MapArtBuilder = new CoastlineBuilder()) {}
 
   prepare({ world, polygons, coastlines }: WorldDrawData): void {
     this.lines = coastlines ?? this.builder.build(world, polygons);
@@ -244,7 +244,7 @@ export class WaveLayer implements OverlayLayer {
   private waves: number[] = [];
   private size = 1;
 
-  constructor(private readonly builder: CoastlineBuilder = new CoastlineBuilder()) {}
+  constructor(private readonly builder: MapArtBuilder = new CoastlineBuilder()) {}
 
   prepare({ world, polygons, coastlines }: WorldDrawData): void {
     this.waves = (coastlines ?? this.builder.build(world, polygons)).waves;
