@@ -10,6 +10,7 @@ export class CellSurface {
   private borders: THREE.LineSegments | null = null;
   private buffers: CellBuffers | null = null;
   private bordersVisible = true;
+  private cellsVisible = true;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -33,6 +34,7 @@ export class CellSurface {
       new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }),
     );
     this.borders.visible = this.bordersVisible;
+    this.fill.visible = this.cellsVisible;
     this.scene.add(this.fill, this.borders);
   }
 
@@ -42,6 +44,12 @@ export class CellSurface {
     const colours = this.fill.geometry.getAttribute("color") as THREE.BufferAttribute;
     (colours.array as Float32Array).set(this.colourer.colour(world, layer, style, this.buffers));
     colours.needsUpdate = true;
+  }
+
+  /** Hide the filled cells when something else paints the ground; borders and picking are unaffected. */
+  setCellsVisible(visible: boolean): void {
+    this.cellsVisible = visible;
+    if (this.fill) this.fill.visible = visible;
   }
 
   setBordersVisible(visible: boolean): void {

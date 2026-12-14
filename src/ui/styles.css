@@ -242,6 +242,7 @@ kbd {
   position: absolute;
   inset: 0;
 }
+.map-fills,
 .map-canvas,
 .map-paper,
 .map-labels {
@@ -258,6 +259,7 @@ kbd {
 .map-canvas.dragging {
   cursor: grabbing;
 }
+.map-fills,
 .map-paper,
 .map-labels {
   pointer-events: none;

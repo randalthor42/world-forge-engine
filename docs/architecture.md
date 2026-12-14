@@ -37,14 +37,14 @@ worker boundary and goes into JSON, and class instances lose their methods on bo
 Behaviour lives in classes, each with one job, that depend on small interfaces and get their
 collaborators through the constructor.
 
-| Area                 | Classes                                                                                                                                                                                                                                                                                                                                                  | Swappable through           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| Generation           | `WorldGenerator`, `GenerationPipeline`, `PointsStep`, `CellsStep`, `HeightStep`, `MoistureStep`                                                                                                                                                                                                                                                          | `GenerationStep`, `Clock`   |
-| Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                                                                                                                                                      | `MeshBuilder`               |
-| Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                                                                                                                                                        | `Noise2D`                   |
-| Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                                                                                                                                                         | constructor arguments       |
-| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `CoastlineLayer`, `FrameLayer`, `CompassLayer`, `PaperLayer`, `StyleRegistry`, `PaintedStyle`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `CellColourer`, `BoundaryTracer`, `CoastlineBuilder`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
-| Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                                                                                                                                                                 | `AppParts`, `KeyValueStore` |
+| Area                 | Classes                                                                                                                                                                                                                                                                                                                                                                                                                                   | Swappable through           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Generation           | `WorldGenerator`, `GenerationPipeline`, `PointsStep`, `CellsStep`, `HeightStep`, `MoistureStep`                                                                                                                                                                                                                                                                                                                                           | `GenerationStep`, `Clock`   |
+| Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                                                                                                                                                                                                                                       | `MeshBuilder`               |
+| Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                                                                                                                                                                                                                                         | `Noise2D`                   |
+| Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                                                                                                                                                                                                                                          | constructor arguments       |
+| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `CoastlineLayer`, `FrameLayer`, `CompassLayer`, `WaveLayer`, `ScaleBarLayer`, `PaperLayer`, `VignetteLayer`, `TerrainFillLayer`, `LandLevels`, `StyleRegistry`, `PaintedStyle`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `CellColourer`, `BoundaryTracer`, `CoastlineBuilder`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
+| Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                                                                                                                                                                                                                                                  | `AppParts`, `KeyValueStore` |
 
 How the SOLID principles show up:
 
@@ -141,25 +141,56 @@ containing cell.
 
 The worker builds the drawing data and transfers it, not copies it: the flat vertex arrays
 (`buildCellBuffers`, with a border shared by two cells drawn once and an id for every shared corner)
-and the traced coastline (`CoastlineBuilder`). Neither contains Three.js, so both are tested in Node.
+and the traced map art (`CoastlineBuilder`: the coast, shelves of shallow water, land level outlines
+and wave marks). Neither contains Three.js, so both are tested in Node.
 
 **Styles.** A `MapStyle` gives each cell a colour and a legend, and may ask for more through its
 `look`: `smooth` blends colours at shared corners (land with land, water with water, so coasts stay
 crisp), `hillShade` lights the land from the north-west using a least-squares slope over each cell's
 neighbours, and `decorations` switches on overlay layers. `CellColourer` turns a style into vertex
-colours. A look may also set `variation` (large seeded noise swirls that pull colours toward two tints,
-the same for the same seed) and `ink` (the colours of the coastline, frame and compass, passed to
-overlay layers through `applyLook`). `PaintedStyle` is one data-driven class with three presets,
-Storybook, Arcane and Parchment, so a new look is a new palette, not new code. Terrain, Height and
+colours.
+
+A look may also set:
+
+- `fills`: paint stepped relief instead of cells (see below).
+- `variation`: large seeded glows in two tints laid over the fills.
+- `ink`: the colours of the coastline, waves, frame, compass and scale bar, passed to overlay layers
+  through `applyLook`.
+
+`PaintedStyle` is one data-driven class with three presets (Storybook, Arcane and Parchment), so a
+new look is a new palette, not new code. Terrain is shaded relief from the cells; Height and
 Moisture are flat colours for checking data.
 
-**Overlays.** Two 2D canvases sit above the WebGL canvas. The first holds `PaperLayer` (seeded paper
-grain and a darker rim) and is blended with `multiply`, so it tints the map like ink on paper. The
-second holds `CoastlineLayer` (smoothed coast with a soft halo and three depth rings), `FrameLayer`,
-`CompassLayer` and `LabelLayer`, which draws `world.features` names once features exist. The
-coastline comes from `BoundaryTracer`, which joins the edges between land and water cells and smooths
-them (edge midpoints, then corner cutting) for drawing only: cell data never changes. PNG export
-stacks the three canvases the same way, paper included.
+**Relief fills.** For a style with `fills`, `TerrainFillLayer` paints the ground on a 2D canvas
+under the WebGL canvas, and the WebGL cells are hidden. Borders, hover and selection still draw
+above it. It paints, in order:
+
+1. a flat sea;
+2. the shelves (water within 6, 3 and 1 cells of land), stacked so the water lightens toward the coast;
+3. the land levels from the coast up, each filled even-odd so basins stay open, with a thin contour
+   and a small shadow to the south-east (light from the north-west, as in the hill shading).
+
+`LandLevels` places the level edges on a curve, so lowlands are wide and summits small. The fills,
+the cell colours and the legend all use it, so they agree. Everything is drawn in map units from
+smoothed traced outlines, so it stays sharp at any zoom and keeps its size against the cells.
+
+**Scale.** `WorldScale` makes one cell about 5 km (`KM_PER_CELL`), matching the travel speeds in
+cells a day. `ScaleBarLayer` draws a round distance in kilometres that is redrawn on zoom. Future
+features (settlements, rivers, lakes, routes) should size themselves from the same scale.
+
+**Overlays.** The canvases are stacked bottom to top:
+
+1. the relief fills;
+2. the WebGL cells (see-through when fills are shown);
+3. `PaperLayer` (seeded paper grain and a sepia rim) and `VignetteLayer`, blended with `multiply`
+   so they tint the map like ink on paper;
+4. the ink: `WaveLayer` (seeded wave marks on open sea), `CoastlineLayer` (smoothed coast with a
+   soft halo and ripple lines along the shelves), `FrameLayer`, `CompassLayer`, `ScaleBarLayer`, and
+   `LabelLayer`, which draws `world.features` names once features exist.
+
+All outlines come from `BoundaryTracer`, which joins the edges between inside and outside cells and
+smooths them (edge midpoints, then corner cutting) for drawing only: cell data never changes. PNG
+export stacks the canvases the same way.
 
 ## Workers and files
 

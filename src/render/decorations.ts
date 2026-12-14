@@ -1,39 +1,20 @@
 import { RandomStreams } from "../engine/random";
-import type { TracedLine } from "./boundary-tracer";
+import { WorldScale } from "../world/scale";
+import { toMapSpace, toPath } from "./canvas-paths";
 import { CoastlineBuilder, type Coastlines } from "./coastline-builder";
-import type { MapCamera } from "./map-camera";
 import { DEFAULT_INK, type InkColours, type StyleLook } from "./map-style";
 import type { OverlayFrame, OverlayLayer, WorldDrawData } from "./overlay";
 
-/** Move the canvas into map units: after this, drawing at (x, y) lands on map point (x, y). */
-function toMapSpace(ctx: CanvasRenderingContext2D, camera: MapCamera): void {
-  const origin = camera.toScreen(0, 0);
-  ctx.translate(origin.x, origin.y);
-  ctx.scale(camera.pixelsPerUnit, camera.pixelsPerUnit);
-}
-
-function toPath(lines: readonly TracedLine[]): Path2D {
-  const path = new Path2D();
-  for (const line of lines) {
-    const p = line.points;
-    if (p.length < 4) continue;
-    path.moveTo(p[0]!, p[1]!);
-    for (let i = 2; i < p.length; i += 2) path.lineTo(p[i]!, p[i + 1]!);
-    if (line.closed) path.closePath();
-  }
-  return path;
-}
-
 /**
- * An inked, smoothed coastline with a soft halo and a few depth rings in the
- * sea, like the hatched coasts of old maps. Lines are traced once per world and
+ * An inked, smoothed coastline with a soft halo and ripple lines along the
+ * shelves of shallow water, like the hatched coasts of old maps. Lines are traced once per world and
  * smoothed for drawing only; the cells are never changed.
  */
 export class CoastlineLayer implements OverlayLayer {
   private ink: InkColours = DEFAULT_INK;
   readonly id = "coastline";
   visible = false;
-  private lines: Coastlines = { coast: [], rings: [] };
+  private lines: Coastlines | null = null;
   private paths: { coast: Path2D; rings: Path2D[] } | null = null;
 
   constructor(private readonly builder: CoastlineBuilder = new CoastlineBuilder()) {}
@@ -48,14 +29,17 @@ export class CoastlineLayer implements OverlayLayer {
   }
 
   draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
-    this.paths ??= { coast: toPath(this.lines.coast), rings: this.lines.rings.map(toPath) };
+    if (!this.lines) return;
+    this.paths ??= { coast: toPath(this.lines.coast), rings: this.lines.shelves.map(toPath) };
     const px = 1 / camera.pixelsPerUnit;
     toMapSpace(ctx, camera);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.strokeStyle = this.ink.ring;
-    this.paths.rings.forEach((ring, i) => {
-      ctx.globalAlpha = Math.max(0.08, 0.36 - i * 0.09);
+    const rings = this.paths.rings;
+    rings.forEach((ring, i) => {
+      /** Shelves come widest first, so the line nearest the coast is drawn last and strongest. */
+      ctx.globalAlpha = 0.12 + (0.3 * (i + 1)) / rings.length;
       ctx.lineWidth = 0.9 * px;
       ctx.stroke(ring);
     });
@@ -244,5 +228,83 @@ export class PaperLayer implements OverlayLayer {
     }
     t.putImageData(image, 0, 0);
     return ctx.createPattern(tile, "repeat");
+  }
+}
+
+/**
+ * Small double-crested wave marks scattered over the open sea. They are drawn
+ * in map units, about one cell wide, so they keep their size against the land
+ * when zooming, and they fade out when too small to read.
+ */
+export class WaveLayer implements OverlayLayer {
+  private ink: InkColours = DEFAULT_INK;
+  readonly id = "waves";
+  visible = false;
+  private path: Path2D | null = null;
+  private waves: number[] = [];
+  private size = 1;
+
+  constructor(private readonly builder: CoastlineBuilder = new CoastlineBuilder()) {}
+
+  prepare({ world, polygons, coastlines }: WorldDrawData): void {
+    this.waves = (coastlines ?? this.builder.build(world, polygons)).waves;
+    this.size = new WorldScale().cellSpacing(world) * 0.55;
+    this.path = null;
+  }
+
+  applyLook(look: StyleLook): void {
+    this.ink = look.ink ?? DEFAULT_INK;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
+    const onScreen = this.size * camera.pixelsPerUnit;
+    if (onScreen < 3) return;
+    this.path ??= this.build();
+    toMapSpace(ctx, camera);
+    ctx.globalAlpha = Math.min(0.6, (onScreen - 3) / 6);
+    ctx.strokeStyle = this.ink.ring;
+    ctx.lineWidth = 1.1 / camera.pixelsPerUnit;
+    ctx.lineCap = "round";
+    ctx.stroke(this.path);
+  }
+
+  private build(): Path2D {
+    const path = new Path2D();
+    const s = this.size;
+    for (let i = 0; i < this.waves.length; i += 2) {
+      const x = this.waves[i]! - s;
+      const y = this.waves[i + 1]!;
+      path.moveTo(x, y);
+      path.quadraticCurveTo(x + s * 0.5, y - s * 0.55, x + s, y);
+      path.quadraticCurveTo(x + s * 1.5, y - s * 0.55, x + s * 2, y);
+    }
+    return path;
+  }
+}
+
+/** A soft dark rim round the map, for a canvas blended with "multiply". */
+export class VignetteLayer implements OverlayLayer {
+  readonly id = "vignette";
+  visible = false;
+
+  constructor(private readonly rim = "rgba(30, 24, 60, 0.4)") {}
+
+  draw(ctx: CanvasRenderingContext2D, { world, camera }: OverlayFrame): void {
+    const a = camera.toScreen(0, 0);
+    const b = camera.toScreen(world.width, world.height);
+    const cx = (a.x + b.x) / 2;
+    const cy = (a.y + b.y) / 2;
+    const gradient = ctx.createRadialGradient(
+      cx,
+      cy,
+      Math.min(b.x - a.x, b.y - a.y) * 0.4,
+      cx,
+      cy,
+      Math.hypot(b.x - a.x, b.y - a.y) * 0.56,
+    );
+    gradient.addColorStop(0, "rgba(255, 255, 255, 0)");
+    gradient.addColorStop(1, this.rim);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
   }
 }

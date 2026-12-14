@@ -1,5 +1,5 @@
 import type { LayerCell } from "../world/types";
-import { ColourRamp, cssGradient, hexToRgb, mixRgb, type Rgb } from "./colour";
+import { ColourRamp, cssGradient, hexToRgb, mixRgb, type ColourStop, type Rgb } from "./colour";
 import { PaintedStyle } from "./painted-style";
 
 export interface LegendEntry {
@@ -16,7 +16,7 @@ export interface StyleContext {
 }
 
 /** Decorations a style can switch on. Each one is an overlay layer with the same id. */
-export type DecorationId = "coastline" | "frame" | "compass" | "paper";
+export type DecorationId = "coastline" | "waves" | "frame" | "compass" | "scale" | "paper" | "vignette";
 
 /** Colours for the drawn lines and the compass. */
 export interface InkColours {
@@ -30,13 +30,30 @@ export interface InkColours {
   card: string;
 }
 
-/** Large seeded swirls that shift cell colours toward two tints, for a painted or magical feel. */
+/** Large seeded glows of two tints laid over the painted map, for a magical feel. */
 export interface ColourVariation {
-  /** How far colours move toward the tints, 0 to 1. */
+  /** How strong the glows are, 0 to 1. */
   amount: number;
-  /** Roughly how many swirls fit across the map. */
+  /** Roughly how many glows fit across the map. */
   swirls: number;
   tints: readonly [string, string];
+}
+
+/**
+ * Colours for painting the map as stepped, smoothly curved height levels
+ * instead of cells: a flat sea, lighter shelves of water along the coast, and
+ * land levels stacked from the coast up, each casting a small shadow.
+ */
+export interface TerrainFills {
+  sea: string;
+  /** Laid over the sea once per shelf, so the water lightens in steps toward the coast. */
+  shelf: string;
+  /** Land colours from the coast (0) to the highest level (1). */
+  land: ColourStop[];
+  /** Shadow cast south-east by each land level; any CSS colour, usually see-through. */
+  shadow: string;
+  /** Thin line along the edge of each land level. */
+  contour: string;
 }
 
 /** How a style is drawn beyond the colour of each cell. All parts are optional. */
@@ -45,6 +62,8 @@ export interface StyleLook {
   smooth?: boolean;
   /** Strength of light from the north-west on land, 0 for none. */
   hillShade?: number;
+  /** Paint stepped height levels over the cells; the cells are then hidden but still picked and highlighted. */
+  fills?: TerrainFills;
   variation?: ColourVariation;
   decorations?: readonly DecorationId[];
   ink?: InkColours;
@@ -78,6 +97,7 @@ export class TerrainStyle implements MapStyle {
   readonly id = "terrain";
   readonly label = "Terrain";
   readonly key = "4";
+  readonly look: StyleLook = { smooth: true, hillShade: 0.8, decorations: ["coastline", "scale"] };
   private readonly deep = "#1d3a5a";
   private readonly shallow = "#4d81ad";
   private readonly land = new ColourRamp([
@@ -120,6 +140,7 @@ export class HeightStyle implements MapStyle {
   readonly id = "height";
   readonly label = "Height";
   readonly key = "5";
+  readonly look: StyleLook = { decorations: ["scale"] };
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#000000" },
     { at: 1, colour: "#ffffff" },
@@ -148,6 +169,7 @@ export class MoistureStyle implements MapStyle {
   readonly id = "moisture";
   readonly label = "Moisture";
   readonly key = "6";
+  readonly look: StyleLook = { decorations: ["scale"] };
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#e9d9a6" },
     { at: 0.5, colour: "#7fb487" },

@@ -3,7 +3,8 @@ import { BoundaryTracer } from "../src/render/boundary-tracer";
 import { buildCellBuffers, NO_CORNER } from "../src/render/buffers";
 import { CellColourer } from "../src/render/cell-colourer";
 import { CoastlineBuilder } from "../src/render/coastline-builder";
-import { DEFAULT_INK, type MapStyle, StyleRegistry, TerrainStyle } from "../src/render/map-style";
+import { LandLevels } from "../src/render/land-levels";
+import { DEFAULT_INK, HeightStyle, StyleRegistry, TerrainStyle } from "../src/render/map-style";
 import { PaintedStyle } from "../src/render/painted-style";
 import type { World } from "../src/world/types";
 import { smallWorld } from "./helpers";
@@ -25,6 +26,18 @@ describe("boundary tracer", () => {
     expect(lines.every((l) => l.closed)).toBe(true);
     /** A closed loop of k points has k edges, so the points add up to the number of coast edges. */
     expect(lines.reduce((sum, l) => sum + l.points.length / 2, 0)).toBe(pairs);
+  });
+
+  it("joins edges even when a corner is listed twice in a row, as where four cells meet", () => {
+    const mesh = [{ neighbours: [1] }, { neighbours: [0] }];
+    /** Cell 0 lists the corner (1, 0) twice; cell 1 lists it once. They share the edge (1, 0) to (1, 1). */
+    const polygons = {
+      offsets: new Uint32Array([0, 5, 9]),
+      vertices: new Float32Array([0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 2, 0, 2, 1, 1, 1]),
+    };
+    const lines = new BoundaryTracer(mesh, polygons).trace((id) => id === 0);
+    expect(lines).toHaveLength(1);
+    expect([...lines[0]!.points].sort()).toEqual([0, 1, 1, 1]);
   });
 
   it("gives an empty result when nothing or everything is inside", () => {
@@ -52,11 +65,43 @@ describe("boundary tracer", () => {
 });
 
 describe("coastline builder", () => {
-  it("traces the coast and one set of lines per depth ring", () => {
-    const lines = new CoastlineBuilder([1, 4]).build(world, polygons);
+  const lines = new CoastlineBuilder({ shelfDistances: [4, 1], landLevels: new LandLevels(6) }).build(world, polygons);
+
+  it("traces the coast and one set of lines per shelf", () => {
     expect(lines.coast.length).toBeGreaterThan(0);
-    expect(lines.rings).toHaveLength(2);
-    for (const ring of lines.rings) expect(ring.length).toBeGreaterThan(0);
+    expect(lines.shelves).toHaveLength(2);
+    for (const shelf of lines.shelves) expect(shelf.length).toBeGreaterThan(0);
+    for (const shelf of lines.shelves) expect(shelf.every((l) => l.closed)).toBe(true);
+    for (const level of lines.levels) expect(level.lines.every((l) => l.closed)).toBe(true);
+  });
+
+  it("traces land levels from low to high, each no bigger than the one below", () => {
+    expect(lines.levels.length).toBeGreaterThan(1);
+    expect(lines.levels.length).toBeLessThanOrEqual(5);
+    const ats = lines.levels.map((l) => l.at);
+    expect(ats).toEqual([...ats].sort((a, b) => a - b));
+    for (const at of ats) {
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("puts wave marks only on open sea, the same ones for the same seed", () => {
+    expect(lines.waves.length % 2).toBe(0);
+    expect(lines.waves.length).toBeGreaterThan(0);
+    const again = new CoastlineBuilder({ shelfDistances: [4, 1], landLevels: new LandLevels(6) }).build(
+      world,
+      polygons,
+    );
+    expect(again.waves).toEqual(lines.waves);
+    for (let i = 0; i < lines.waves.length; i += 2) {
+      const x = lines.waves[i]!;
+      const y = lines.waves[i + 1]!;
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(world.width);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(world.height);
+    }
   });
 });
 
@@ -71,7 +116,7 @@ describe("cell colourer", () => {
   });
 
   it("gives cells of the same kind one colour at a shared corner, and keeps land and water apart", () => {
-    const colours = colourer.colour(world, "surface", PaintedStyle.parchment(), buffers);
+    const colours = colourer.colour(world, "surface", new TerrainStyle(), buffers);
     const byCorner = new Map<number, Array<{ water: boolean; rgb: number[] }>>();
     for (let i = 0; i < world.mesh.length; i++) {
       const water = !isLand(world)(i);
@@ -97,8 +142,8 @@ describe("cell colourer", () => {
     expect(coastCorners).toBeGreaterThan(0);
   });
 
-  it("paints flat cells when the style has no look", () => {
-    const colours = colourer.colour(world, "surface", new TerrainStyle(), buffers);
+  it("paints flat cells when the style asks for no blending or shading", () => {
+    const colours = colourer.colour(world, "surface", new HeightStyle(), buffers);
     for (let i = 0; i < 100; i++) {
       const first = colourAt(colours, buffers.vertexOffsets[i]!);
       for (let v = buffers.vertexOffsets[i]!; v < buffers.vertexOffsets[i + 1]!; v++) {
@@ -130,49 +175,61 @@ describe("cell colourer", () => {
 });
 
 describe("painted styles", () => {
-  const buffers = buildCellBuffers(world.mesh, polygons);
-  const colourer = new CellColourer();
-
-  it("makes Storybook the default, smooth and decorated, with its own ink", () => {
+  it("makes Storybook the default, painted with fills and decorated, with its own ink", () => {
     const style = StyleRegistry.standard().default;
     expect(style.id).toBe("storybook");
-    expect(style.look?.smooth).toBe(true);
-    expect(style.look?.decorations).toEqual(expect.arrayContaining(["coastline", "frame", "compass"]));
+    expect(style.look?.fills).toBeDefined();
+    expect(style.look?.decorations).toEqual(
+      expect.arrayContaining(["waves", "coastline", "frame", "compass", "scale"]),
+    );
     expect(style.look?.ink).toBeDefined();
     expect(style.look?.ink).not.toEqual(DEFAULT_INK);
   });
 
-  it("keeps the paper texture for the Parchment look", () => {
-    expect(PaintedStyle.parchment().look?.decorations).toContain("paper");
+  it("keeps the paper texture for the Parchment look and the glows for Arcane", () => {
+    expect(PaintedStyle.parchment().look.decorations).toContain("paper");
+    expect(PaintedStyle.arcane().look.variation?.amount).toBeGreaterThan(0);
   });
 
-  it("gives every preset its own id and key", () => {
-    const presets = [PaintedStyle.storybook(), PaintedStyle.arcane(), PaintedStyle.parchment()];
-    expect(new Set(presets.map((s) => s.id)).size).toBe(3);
-    expect(
-      new Set(
-        StyleRegistry.standard()
-          .list()
-          .map((s) => s.key),
-      ).size,
-    ).toBe(StyleRegistry.standard().list().length);
+  it("gives every style its own id and key, and a scale bar", () => {
+    const all = StyleRegistry.standard().list();
+    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
+    expect(new Set(all.map((s) => s.key)).size).toBe(all.length);
+    for (const style of all) expect(style.look?.decorations).toContain("scale");
   });
 
-  it("paints the same swirls for the same seed, and changes the colours", () => {
-    const arcane = PaintedStyle.arcane();
-    const a = colourer.colour(world, "surface", arcane, buffers);
-    const b = colourer.colour(world, "surface", arcane, buffers);
-    expect(Array.from(a)).toEqual(Array.from(b));
+  it("colours cells by the same steps as the fills: one colour per level, sea flat", () => {
+    const style = PaintedStyle.storybook();
+    const ctx = { seaLevel: world.seaLevel };
+    const seaColours = new Set<string>();
+    const landColours = new Set<string>();
+    for (const cell of world.layers.surface) {
+      const key = style.cellColour(cell, ctx).join(",");
+      (cell.height < world.seaLevel ? seaColours : landColours).add(key);
+    }
+    expect(seaColours.size).toBe(1);
+    expect(landColours.size).toBeGreaterThan(1);
+    expect(landColours.size).toBeLessThanOrEqual(LandLevels.standard().count);
+  });
+});
 
-    const calm: MapStyle = {
-      id: "calm",
-      label: "Calm",
-      key: "0",
-      look: { ...arcane.look, variation: { amount: 0, swirls: 3, tints: ["#000000", "#000000"] } },
-      cellColour: (cell, ctx) => arcane.cellColour(cell, ctx),
-      legend: (ctx) => arcane.legend(ctx),
-    };
-    const plain = colourer.colour(world, "surface", calm, buffers);
-    expect(Array.from(plain)).not.toEqual(Array.from(a));
+describe("land levels", () => {
+  const levels = new LandLevels(12, 0.5);
+
+  it("starts each level where the one below ends, with wide lowlands and narrow summits", () => {
+    for (let i = 0; i < levels.count; i++) {
+      const h = levels.height(i, 0.4);
+      expect(levels.levelOf(h + 1e-9, 0.4)).toBe(i);
+      if (i > 0) expect(levels.levelOf(h - 1e-9, 0.4)).toBe(i - 1);
+    }
+    const first = levels.start(1) - levels.start(0);
+    const last = 1 - levels.start(levels.count - 1);
+    expect(first).toBeGreaterThan(last * 3);
+  });
+
+  it("keeps every land height in a level and gives even steps with curve 1", () => {
+    expect(levels.levelOf(0.4, 0.4)).toBe(0);
+    expect(levels.levelOf(1, 0.4)).toBe(levels.count - 1);
+    expect(new LandLevels(4, 1).height(2, 0)).toBeCloseTo(0.5);
   });
 });

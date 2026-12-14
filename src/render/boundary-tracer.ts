@@ -87,6 +87,8 @@ export class BoundaryTracer {
     for (let i = offsets[a]!; i < offsets[a + 1]! && found.length < 4; i++) {
       const x = vertices[2 * i]!;
       const y = vertices[2 * i + 1]!;
+      /** A corner where four cells meet can be listed twice in a row; count it once. */
+      if (found.length === 2 && found[0] === x && found[1] === y) continue;
       for (let j = offsets[b]!; j < offsets[b + 1]!; j++) {
         if (vertices[2 * j] === x && vertices[2 * j + 1] === y) {
           found.push(x, y);

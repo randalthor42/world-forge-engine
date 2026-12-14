@@ -75,10 +75,19 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 - **Seed:** type any text and press Enter or **New map**. **Random** picks a new seed.
 - **Settings:** map size (1,000 to 50,000 cells), sea level (0.2 to 0.7) and roughness (0 to 1),
   each with a reset button. Values outside the limits are refused with a message.
-- **View:** three painted styles with blended colours, hill shading, an inked coastline with depth
-  rings, a frame and a compass: **Storybook** (the default: bright and colourful), **Arcane** (wild
-  colours that drift in seeded swirls) and **Parchment** (muted, on paper grain). Plain Terrain,
-  Height and Moisture colours are there for checking the data. Cell borders (off by default) and labels can be switched on and off.
+- **View:** three painted relief styles. The land is drawn as stepped height levels with smooth
+  edges and small shadows, the sea lightens in shelves toward an inked coast, and the sea has wave
+  marks. There is also a frame, a compass and a scale bar in kilometres:
+  - **Storybook** (the default): green lowlands rising through gold and red to violet peaks.
+  - **Arcane:** mint, lemon and magenta under drifting glows.
+  - **Parchment:** ochre and umber on paper.
+
+  **Terrain** is a shaded relief view. **Height** and **Moisture** show the raw values for checking
+  the data. Cell borders (off by default) and labels can be switched on and off.
+
+- **Scale:** one cell is about 5 km across (`KM_PER_CELL` in `src/world/scale.ts`). That matches
+  travel of 5 cells a day on foot. More cells make a larger world, not a finer one: the default
+  10,000 cells is about 630 km across, 50,000 cells about 1,400 km.
 - **Map:** drag to pan, scroll to zoom toward the cursor, hover to inspect, click to select.
 - **File:** save the world as JSON, open a saved world, or export the current view as PNG.
 - The last seed and settings are remembered in the browser.
@@ -98,15 +107,15 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 
 ## Tech stack
 
-| Part        | Tool                                                                         |
-| ----------- | ---------------------------------------------------------------------------- |
-| Language    | TypeScript 5.9 in strict mode                                                |
-| Build       | Vite 7 (the app and the Web Worker)                                          |
-| Drawing     | Three.js (cells, with software WebGL) and 2D canvas (coastline, frame, text) |
-| Mesh        | Delaunator (Delaunay triangles, turned into Voronoi cells)                   |
-| Randomness  | Alea seeded random numbers, one stream per generation step                   |
-| Save checks | Zod                                                                          |
-| Quality     | Vitest, ESLint, Prettier, tsx for the scripts                                |
+| Part        | Tool                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| Language    | TypeScript 5.9 in strict mode                                                                |
+| Build       | Vite 7 (the app and the Web Worker)                                                          |
+| Drawing     | Three.js (cells, with software WebGL) and 2D canvas (relief fills, coast, decorations, text) |
+| Mesh        | Delaunator (Delaunay triangles, turned into Voronoi cells)                                   |
+| Randomness  | Alea seeded random numbers, one stream per generation step                                   |
+| Save checks | Zod                                                                                          |
+| Quality     | Vitest, ESLint, Prettier, tsx for the scripts                                                |
 
 All dependencies use permissive licences (MIT, ISC, BSD, Apache 2.0 or Unlicense). Check with
 `npm ls --all` before adding one, and do not add packages that need a network, a GPU or native builds.
@@ -188,6 +197,10 @@ and register a migration so older files still open.
 **A map style** implements `MapStyle` (`src/render/map-style.ts`) and is added to
 `StyleRegistry.standard()`. A new painted look only needs a new palette preset in
 `src/render/painted-style.ts`.
+
+**Anything with a size on the ground** (a city, a fortress, a lake, a day's march) should get its
+size from `WorldScale` (`src/world/scale.ts`). The scale bar uses the same scale, so everything stays
+in proportion at every zoom.
 
 **A map overlay** (labels, symbols, routes) implements `OverlayLayer` (`src/render/overlay.ts`) and
 is added to the overlay in `MapRenderer`.
