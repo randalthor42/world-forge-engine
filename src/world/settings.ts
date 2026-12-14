@@ -93,7 +93,8 @@ export function describeIssues(error: z.ZodError, showPath = true, limit = 6): s
           : issue.message;
     return showPath && path ? `${path}: ${message}` : message;
   });
-  if (error.issues.length > limit) lines.push(`…and ${error.issues.length - limit} more problems`);
+  if (error.issues.length > limit)
+    lines.push(`…and ${error.issues.length - limit} more problem${error.issues.length - limit > 1 ? "s" : ""}`);
   return lines;
 }
 
