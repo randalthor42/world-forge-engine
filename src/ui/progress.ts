@@ -5,7 +5,10 @@ import { el } from "./dom";
 export class ProgressView {
   private readonly items = new Map<string, HTMLLIElement>();
 
-  constructor(private readonly list: HTMLElement, private readonly summary: HTMLElement) {}
+  constructor(
+    private readonly list: HTMLElement,
+    private readonly summary: HTMLElement,
+  ) {}
 
   start(message: string): void {
     this.items.clear();

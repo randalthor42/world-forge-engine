@@ -6,8 +6,10 @@ export interface Shortcut {
   run: () => void;
 }
 
-const plain = (key: string) => (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === key;
-const withCtrl = (key: string) => (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === key;
+const plain = (key: string) => (e: KeyboardEvent) =>
+  !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === key;
+const withCtrl = (key: string) => (e: KeyboardEvent) =>
+  (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === key;
 
 export const keys = { plain, withCtrl };
 

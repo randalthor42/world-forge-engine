@@ -16,20 +16,34 @@ interface Row {
 export class SettingsForm {
   private readonly rows = new Map<keyof WorldSettings, Row>();
 
-  constructor(container: HTMLElement, private readonly onChange: () => void) {
+  constructor(
+    container: HTMLElement,
+    private readonly onChange: () => void,
+  ) {
     for (const key of SETTING_KEYS) container.append(this.buildRow(key, SETTINGS[key]));
   }
 
   private buildRow(key: keyof WorldSettings, spec: SettingSpec): HTMLElement {
     const id = `setting-${key}`;
     const range = el("input", {
-      attrs: { type: "range", min: String(spec.min), max: String(spec.max), step: String(spec.step), "aria-label": spec.label },
+      attrs: {
+        type: "range",
+        min: String(spec.min),
+        max: String(spec.max),
+        step: String(spec.step),
+        "aria-label": spec.label,
+      },
     });
     const number = el("input", {
       className: "num",
       attrs: { id, type: "number", min: String(spec.min), max: String(spec.max), step: String(spec.step) },
     });
-    const reset = el("button", { text: "↺", className: "icon", title: `Reset to ${spec.default}`, attrs: { type: "button" } });
+    const reset = el("button", {
+      text: "↺",
+      className: "icon",
+      title: `Reset to ${spec.default}`,
+      attrs: { type: "button" },
+    });
     const error = el("p", { className: "field-error", attrs: { "aria-live": "polite" } });
     const row: Row = { range, number, error };
     this.rows.set(key, row);

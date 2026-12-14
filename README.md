@@ -21,15 +21,15 @@ npm run dev        # open the printed local address
 
 ## Scripts
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the app with live reload |
-| `npm run build` | Type check, then build the static app into `dist/` |
-| `npm run preview` | Serve the built app |
-| `npm test` | Run the tests once (`npm run test:watch` to keep watching) |
-| `npm run typecheck` | Check the engine without browser types, then the whole project |
-| `npm run generate -- [options]` | Generate a world to a JSON file without opening the app |
-| `npm run bench` | Time generation at 10,000 and 50,000 cells |
+| Command                         | What it does                                                   |
+| ------------------------------- | -------------------------------------------------------------- |
+| `npm run dev`                   | Start the app with live reload                                 |
+| `npm run build`                 | Type check, then build the static app into `dist/`             |
+| `npm run preview`               | Serve the built app                                            |
+| `npm test`                      | Run the tests once (`npm run test:watch` to keep watching)     |
+| `npm run typecheck`             | Check the engine without browser types, then the whole project |
+| `npm run generate -- [options]` | Generate a world to a JSON file without opening the app        |
+| `npm run bench`                 | Time generation at 10,000 and 50,000 cells                     |
 
 ### Generate from the command line
 
@@ -51,18 +51,18 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 - **File:** save the world as JSON, open a saved world, or export the current view as PNG.
 - The last seed and settings are remembered in the browser.
 
-| Key | Action |
-| --- | --- |
-| `N` | New map with the current seed and settings |
-| `R` | Random seed and new map |
-| `F` | Fit map to screen |
-| `1` `2` `3` | Terrain, height, moisture colours |
-| `B` / `L` | Cell borders / labels on or off |
-| `+` / `-` | Zoom in / out |
-| `E` | Export PNG |
-| `Ctrl+S` / `Ctrl+O` | Save / open a world |
-| `Esc` | Clear the selection |
-| `?` | List the shortcuts |
+| Key                 | Action                                     |
+| ------------------- | ------------------------------------------ |
+| `N`                 | New map with the current seed and settings |
+| `R`                 | Random seed and new map                    |
+| `F`                 | Fit map to screen                          |
+| `1` `2` `3`         | Terrain, height, moisture colours          |
+| `B` / `L`           | Cell borders / labels on or off            |
+| `+` / `-`           | Zoom in / out                              |
+| `E`                 | Export PNG                                 |
+| `Ctrl+S` / `Ctrl+O` | Save / open a world                        |
+| `Esc`               | Clear the selection                        |
+| `?`                 | List the shortcuts                         |
 
 ## Project layout
 

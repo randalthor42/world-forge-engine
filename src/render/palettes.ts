@@ -65,7 +65,7 @@ export function cellColour(mode: ViewMode, cell: LayerCell, seaLevel: number): R
       if (water) return mix(hexToRgb(DEEP_WATER), hexToRgb(SHALLOW_WATER), Math.pow(cell.height / seaLevel, 2));
       const t = (cell.height - seaLevel) / (1 - seaLevel || 1);
       const base = ramp(LAND_STOPS, t);
-      // Dry lowland leans sandy; the tint fades out with height so peaks stay grey and white.
+      /** Dry lowland leans sandy; the tint fades out with height so peaks stay grey and white. */
       return mix(base, hexToRgb(DRY_TINT), (1 - cell.moisture) * 0.45 * (1 - t));
     }
     case "height":

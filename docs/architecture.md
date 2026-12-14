@@ -19,12 +19,12 @@ Nothing downstream writes back into the engine.
 
 ## Folders and their rules
 
-| Folder | May use | Must not use |
-| --- | --- | --- |
-| `src/world` | Zod | DOM, Node, the engine |
-| `src/engine` | `src/world`, Delaunator, Alea | DOM, Node, `Math.random` |
-| `src/render` | Three.js, the engine's read-only helpers | changing world data |
-| `src/ui` | everything above | generation work on the main thread |
+| Folder       | May use                                  | Must not use                       |
+| ------------ | ---------------------------------------- | ---------------------------------- |
+| `src/world`  | Zod                                      | DOM, Node, the engine              |
+| `src/engine` | `src/world`, Delaunator, Alea            | DOM, Node, `Math.random`           |
+| `src/render` | Three.js, the engine's read-only helpers | changing world data                |
+| `src/ui`     | everything above                         | generation work on the main thread |
 
 `tsconfig.engine.json` type checks `src/engine` and `src/world` with no DOM or Node types, and
 `tests/engine-purity.test.ts` fails if `Math.random`, `window`, `document` or browser imports appear there.
@@ -34,11 +34,37 @@ Nothing downstream writes back into the engine.
 ```ts
 type Layer = "surface"; // later: "sky" | "underground" | "underwater"
 
-interface MeshCell  { id; x; y; neighbours: number[]; isEdge }
-interface LayerCell { exists; height; moisture; tags: Set<string>; owner: Record<string, string> }
-interface Feature   { id; name; type; layer; cells: number[] }
-interface World     { seed; settings; width; height; seaLevel;
-                      mesh: MeshCell[]; layers: Record<Layer, LayerCell[]>; features: Map<string, Feature> }
+interface MeshCell {
+  id;
+  x;
+  y;
+  neighbours: number[];
+  isEdge;
+}
+interface LayerCell {
+  exists;
+  height;
+  moisture;
+  tags: Set<string>;
+  owner: Record<string, string>;
+}
+interface Feature {
+  id;
+  name;
+  type;
+  layer;
+  cells: number[];
+}
+interface World {
+  seed;
+  settings;
+  width;
+  height;
+  seaLevel;
+  mesh: MeshCell[];
+  layers: Record<Layer, LayerCell[]>;
+  features: Map<string, Feature>;
+}
 ```
 
 The **mesh** says where cells are and who borders whom. A **layer** says what is in those cells.

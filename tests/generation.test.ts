@@ -67,9 +67,13 @@ describe("generation", () => {
   it("runs the steps in order and reports each one", () => {
     const events: string[] = [];
     const result = smallWorld("progress");
-    generateWorld("progress", { ...defaultSettings(), cells: 1_000 }, {
-      onProgress: (e) => events.push(`${e.stepId}:${e.done ? "done" : "start"}`),
-    });
+    generateWorld(
+      "progress",
+      { ...defaultSettings(), cells: 1_000 },
+      {
+        onProgress: (e) => events.push(`${e.stepId}:${e.done ? "done" : "start"}`),
+      },
+    );
     const ids = GENERATION_STEPS.map((s) => s.id);
     expect(ids).toEqual(["points", "cells", "height", "moisture"]);
     expect(events).toEqual(ids.flatMap((id) => [`${id}:start`, `${id}:done`]));

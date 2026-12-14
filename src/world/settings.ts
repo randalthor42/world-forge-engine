@@ -110,8 +110,26 @@ export function validateSeed(input: unknown): Validated<string> {
 /** A friendly random seed made from the given random source (never Math.random in the engine). */
 export function makeSeed(random: () => number): string {
   const words = [
-    "amber", "ash", "brine", "cinder", "dusk", "ember", "fen", "frost", "gale", "glen",
-    "haze", "iron", "moss", "mist", "oak", "rune", "shale", "storm", "thorn", "vale",
+    "amber",
+    "ash",
+    "brine",
+    "cinder",
+    "dusk",
+    "ember",
+    "fen",
+    "frost",
+    "gale",
+    "glen",
+    "haze",
+    "iron",
+    "moss",
+    "mist",
+    "oak",
+    "rune",
+    "shale",
+    "storm",
+    "thorn",
+    "vale",
   ];
   const pick = () => words[Math.floor(random() * words.length)] ?? "vale";
   return `${pick()}-${pick()}-${Math.floor(random() * 9000) + 1000}`;

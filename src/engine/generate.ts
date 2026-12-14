@@ -33,10 +33,7 @@ export interface GenerateOptions {
 export function generateWorld(seed: string, settings: WorldSettings, options: GenerateOptions = {}): GenerationResult {
   const seedCheck = validateSeed(seed);
   const settingsCheck = validateSettings(settings);
-  const problems = [
-    ...(seedCheck.ok ? [] : seedCheck.errors),
-    ...(settingsCheck.ok ? [] : settingsCheck.errors),
-  ];
+  const problems = [...(seedCheck.ok ? [] : seedCheck.errors), ...(settingsCheck.ok ? [] : settingsCheck.errors)];
   if (!seedCheck.ok || !settingsCheck.ok) throw new GenerationError(problems);
 
   const cleanSeed = seedCheck.value;

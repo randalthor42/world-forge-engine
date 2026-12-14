@@ -52,7 +52,7 @@ export class App {
     void this.generate();
   }
 
-  // ---- actions --------------------------------------------------------------
+  /** Actions */
 
   async generate(): Promise<void> {
     const seed = validateSeed(this.seedInput.value);
@@ -97,7 +97,10 @@ export class App {
 
   save(): void {
     if (!this.world) return;
-    download(new Blob([worldToText(this.world)], { type: "application/json" }), `${safeFilename(this.world.seed)}.world.json`);
+    download(
+      new Blob([worldToText(this.world)], { type: "application/json" }),
+      `${safeFilename(this.world.seed)}.world.json`,
+    );
   }
 
   async exportPng(): Promise<void> {
@@ -116,7 +119,7 @@ export class App {
     renderLegend(byId("legend"), mode, this.world?.seaLevel ?? defaultSettings().seaLevel);
   }
 
-  // ---- helpers --------------------------------------------------------------
+  /** Helpers */
 
   private useWorld(result: LoadedWorld, detail: string): void {
     this.world = result.world;
@@ -130,7 +133,8 @@ export class App {
   }
 
   private handleFailure(err: unknown, title: string): void {
-    if (err instanceof CancelledError) return; // a newer request took over
+    /** A newer request took over, so there is nothing to report. */
+    if (err instanceof CancelledError) return;
     this.setBusy(false);
     const problems = err instanceof TaskError ? err.problems : [err instanceof Error ? err.message : String(err)];
     this.progress.fail(title);
@@ -143,7 +147,11 @@ export class App {
   }
 
   private showErrors(title: string, problems: string[]): void {
-    const dismiss = el("button", { text: "×", className: "icon close", attrs: { type: "button", "aria-label": "Dismiss" } });
+    const dismiss = el("button", {
+      text: "×",
+      className: "icon close",
+      attrs: { type: "button", "aria-label": "Dismiss" },
+    });
     dismiss.addEventListener("click", () => this.clearErrors());
     const list = el("ul");
     for (const p of problems) list.append(el("li", { text: p }));
@@ -220,7 +228,12 @@ export class App {
     };
     const help = byId<HTMLDialogElement>("help");
     const shortcuts: Shortcut[] = [
-      { keys: "N", label: "New map with the current seed and settings", match: keys.plain("n"), run: () => void this.generate() },
+      {
+        keys: "N",
+        label: "New map with the current seed and settings",
+        match: keys.plain("n"),
+        run: () => void this.generate(),
+      },
       { keys: "R", label: "Random seed and new map", match: keys.plain("r"), run: () => void this.randomSeed() },
       { keys: "F", label: "Fit map to screen", match: keys.plain("f"), run: () => this.renderer.fit() },
       ...VIEW_MODES.map((mode) => ({
@@ -231,16 +244,27 @@ export class App {
       })),
       { keys: "B", label: "Show or hide cell borders", match: keys.plain("b"), run: () => toggle(borders) },
       { keys: "L", label: "Show or hide labels", match: keys.plain("l"), run: () => toggle(labels) },
-      { keys: "+ / −", label: "Zoom in or out", match: (e) => ["+", "="].includes(e.key), run: () => this.renderer.zoomAt(1.25) },
+      {
+        keys: "+ / −",
+        label: "Zoom in or out",
+        match: (e) => ["+", "="].includes(e.key),
+        run: () => this.renderer.zoomAt(1.25),
+      },
       { keys: "", label: "", match: (e) => ["-", "_"].includes(e.key), run: () => this.renderer.zoomAt(0.8) },
       { keys: "E", label: "Export the view as PNG", match: keys.plain("e"), run: () => void this.exportPng() },
       { keys: "Ctrl+S", label: "Save the world", match: keys.withCtrl("s"), run: () => this.save() },
       { keys: "Ctrl+O", label: "Open a saved world", match: keys.withCtrl("o"), run: () => byId("load-file").click() },
       { keys: "Esc", label: "Clear the selection", match: (e) => e.key === "Escape", run: () => this.showCell(null) },
-      { keys: "?", label: "Show this list", match: (e) => e.key === "?", run: () => (help.open ? help.close() : help.showModal()) },
+      {
+        keys: "?",
+        label: "Show this list",
+        match: (e) => e.key === "?",
+        run: () => (help.open ? help.close() : help.showModal()),
+      },
     ];
     bindShortcuts(shortcuts);
     const list = byId("help-list");
-    for (const s of shortcuts) if (s.keys) list.append(el("dt", {}, [el("kbd", { text: s.keys })]), el("dd", { text: s.label }));
+    for (const s of shortcuts)
+      if (s.keys) list.append(el("dt", {}, [el("kbd", { text: s.keys })]), el("dd", { text: s.label }));
   }
 }

@@ -26,7 +26,13 @@ describe("save files", () => {
     const copy = worldFromText(worldToText(world));
     copy.layers.surface[5]!.tags.add("coast");
     copy.layers.surface[5]!.owner.biome = "forest-1";
-    copy.features.set("forest-1", { id: "forest-1", name: "Greywood", type: "forest", layer: "surface", cells: [5, 6] });
+    copy.features.set("forest-1", {
+      id: "forest-1",
+      name: "Greywood",
+      type: "forest",
+      layer: "surface",
+      cells: [5, 6],
+    });
     const again = worldFromText(worldToText(copy));
     expect(again).toEqual(copy);
     expect(again.layers.surface[5]!.tags.has("coast")).toBe(true);

@@ -37,7 +37,7 @@ function main(): number {
     console.error((err as Error).message);
     return 2;
   }
-  // The CLI is outside the engine, so it may pick a random seed when none is given.
+  /** The CLI is outside the engine, so it may pick a random seed when none is given. */
   const seed = args.get("seed") ?? makeSeed(Math.random);
   const out = args.get("out") ?? `worlds/${seed.replace(/[^a-zA-Z0-9._-]+/g, "_")}.json`;
 

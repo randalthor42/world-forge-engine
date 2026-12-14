@@ -68,7 +68,7 @@ export class SpatialGrid {
           }
         }
       }
-      // Anything in a ring further out is at least `ring * size` away.
+      /** Anything in a ring further out is at least `ring * size` away. */
       if (best !== -1 && Math.sqrt(bestD) <= ring * this.size) break;
     }
     return best;

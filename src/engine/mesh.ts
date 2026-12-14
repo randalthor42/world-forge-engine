@@ -45,7 +45,7 @@ export function buildMesh(xs: ArrayLike<number>, ys: ArrayLike<number>, width: n
   const delaunay = new Delaunator(coords);
   const { triangles, halfedges } = delaunay;
 
-  // One incoming half-edge per point, preferring one on the hull so walks start cleanly.
+  /** One incoming half-edge per point, preferring one on the hull so walks start cleanly. */
   const incoming = new Int32Array(total).fill(-1);
   for (let e = 0; e < triangles.length; e++) {
     const p = triangles[nextHalfedge(e)]!;
@@ -76,7 +76,7 @@ export function buildMesh(xs: ArrayLike<number>, ys: ArrayLike<number>, width: n
     if (e === -1) throw new Error(`buildMesh: cell ${p} is open; the ghost ring did not enclose it`);
 
     cells[p] = { id: p, x: xs[p]!, y: ys[p]!, neighbours, isEdge };
-    // Cells near the border can poke out of the map even when no ghost is a neighbour.
+    /** Cells near the border can poke out of the map even when no ghost is a neighbour. */
     const clipped = isEdge || outside(ring, width, height) ? clipToRect(ring, width, height) : ring;
     for (const v of clipped) verts.push(v);
     offsets[p + 1] = verts.length / 2;
@@ -95,12 +95,15 @@ function circumcentres(coords: Float64Array, triangles: Uint32Array): Float64Arr
     const a = triangles[3 * t]!;
     const b = triangles[3 * t + 1]!;
     const c = triangles[3 * t + 2]!;
-    const ax = coords[2 * a]!, ay = coords[2 * a + 1]!;
-    const bx = coords[2 * b]! - ax, by = coords[2 * b + 1]! - ay;
-    const cx = coords[2 * c]! - ax, cy = coords[2 * c + 1]! - ay;
+    const ax = coords[2 * a]!,
+      ay = coords[2 * a + 1]!;
+    const bx = coords[2 * b]! - ax,
+      by = coords[2 * b + 1]! - ay;
+    const cx = coords[2 * c]! - ax,
+      cy = coords[2 * c + 1]! - ay;
     const d = 2 * (bx * cy - by * cx);
     if (Math.abs(d) < 1e-12) {
-      // Degenerate triangle: fall back to its centroid.
+      /** Degenerate triangle: fall back to its centroid. */
       out[2 * t] = ax + (bx + cx) / 3;
       out[2 * t + 1] = ay + (by + cy) / 3;
       continue;
@@ -143,24 +146,21 @@ function outside(ring: number[], width: number, height: number): boolean {
 /** Sutherland–Hodgman clip of a convex polygon (flat x, y list) to [0, w] x [0, h]. */
 function clipToRect(poly: number[], w: number, h: number): number[] {
   let pts = poly;
-  // Each function is >= 0 on the inside of one rectangle edge.
-  const edges: Array<(x: number, y: number) => number> = [
-    (x) => x,
-    (x) => w - x,
-    (_x, y) => y,
-    (_x, y) => h - y,
-  ];
+  /** Each function is >= 0 on the inside of one rectangle edge. */
+  const edges: Array<(x: number, y: number) => number> = [(x) => x, (x) => w - x, (_x, y) => y, (_x, y) => h - y];
   for (const inside of edges) {
     const out: number[] = [];
     const m = pts.length / 2;
     for (let i = 0; i < m; i++) {
-      const ax = pts[2 * i]!, ay = pts[2 * i + 1]!;
+      const ax = pts[2 * i]!,
+        ay = pts[2 * i + 1]!;
       const j = (i + 1) % m;
-      const bx = pts[2 * j]!, by = pts[2 * j + 1]!;
+      const bx = pts[2 * j]!,
+        by = pts[2 * j + 1]!;
       const da = inside(ax, ay);
       const db = inside(bx, by);
       if (da >= 0) out.push(ax, ay);
-      if ((da >= 0) !== (db >= 0)) {
+      if (da >= 0 !== db >= 0) {
         const t = da / (da - db);
         out.push(ax + t * (bx - ax), ay + t * (by - ay));
       }

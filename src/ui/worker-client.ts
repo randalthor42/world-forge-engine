@@ -44,7 +44,10 @@ export class GenerationClient {
     return this.pending !== null;
   }
 
-  private run(request: DistributiveOmit<WorkerRequest, "id">, onProgress?: (event: ProgressEvent) => void): Promise<LoadedWorld> {
+  private run(
+    request: DistributiveOmit<WorkerRequest, "id">,
+    onProgress?: (event: ProgressEvent) => void,
+  ): Promise<LoadedWorld> {
     if (this.pending) {
       this.pending.reject(new CancelledError());
       this.pending = null;
@@ -84,6 +87,12 @@ export class GenerationClient {
     }
     this.pending = null;
     if (message.kind === "error") pending.reject(new TaskError(message.problems));
-    else pending.resolve({ world: message.world, polygons: message.polygons, timings: message.timings, totalMs: message.totalMs });
+    else
+      pending.resolve({
+        world: message.world,
+        polygons: message.polygons,
+        timings: message.timings,
+        totalMs: message.totalMs,
+      });
   }
 }

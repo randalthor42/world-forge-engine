@@ -15,7 +15,7 @@ export const moistureStep: Step = {
     const frequency = 3 / Math.min(width, height);
     const seaLevel = settings.seaLevel;
 
-    // Breadth-first distance (in cell steps) from the nearest water cell.
+    /** Breadth-first distance (in cell steps) from the nearest water cell. */
     const dist = new Int32Array(mesh.length).fill(-1);
     const queue = new Int32Array(mesh.length);
     let head = 0;

@@ -2,7 +2,13 @@ import type { Layer, World } from "../world/types";
 import { el } from "./dom";
 
 /** The side panel listing everything known about the selected cell. */
-export function renderCellPanel(panel: HTMLElement, world: World | null, cellId: number | null, layer: Layer, onClose: () => void): void {
+export function renderCellPanel(
+  panel: HTMLElement,
+  world: World | null,
+  cellId: number | null,
+  layer: Layer,
+  onClose: () => void,
+): void {
   panel.replaceChildren();
   if (!world || cellId === null) {
     panel.hidden = true;
@@ -25,7 +31,12 @@ export function renderCellPanel(panel: HTMLElement, world: World | null, cellId:
     ["Owners", owners.length ? owners.map(([slot, id]) => `${slot}: ${id}`).join(", ") : "None"],
   ];
 
-  const close = el("button", { text: "×", className: "icon close", title: "Clear selection (Esc)", attrs: { type: "button", "aria-label": "Clear selection" } });
+  const close = el("button", {
+    text: "×",
+    className: "icon close",
+    title: "Clear selection (Esc)",
+    attrs: { type: "button", "aria-label": "Clear selection" },
+  });
   close.addEventListener("click", onClose);
   const list = el("dl");
   for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v }));

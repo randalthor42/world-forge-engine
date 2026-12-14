@@ -93,7 +93,7 @@ export class MapRenderer {
     this.resize();
   }
 
-  // ---- data -------------------------------------------------------------
+  /** Data */
 
   setWorld(world: World, polygons: CellPolygons): void {
     this.world = world;
@@ -152,7 +152,7 @@ export class MapRenderer {
     return this.selected;
   }
 
-  // ---- view -------------------------------------------------------------
+  /** View */
 
   fit(): void {
     const w = this.world?.width ?? 1;
@@ -194,7 +194,10 @@ export class MapRenderer {
     ctx.drawImage(this.canvas, 0, 0);
     ctx.drawImage(this.labelCanvas, 0, 0, out.width, out.height);
     return new Promise((resolve, reject) =>
-      out.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The browser could not encode the PNG"))), "image/png"),
+      out.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("The browser could not encode the PNG"))),
+        "image/png",
+      ),
     );
   }
 
@@ -207,7 +210,7 @@ export class MapRenderer {
     this.labelCanvas.remove();
   }
 
-  // ---- internals ----------------------------------------------------------
+  /** Internals */
 
   private toMap(px: number, py: number): { x: number; y: number } {
     return {

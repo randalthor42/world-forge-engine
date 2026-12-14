@@ -23,7 +23,9 @@ export function openWorld(text: string): OpenedWorld {
   for (const cell of cells) {
     const saved = world.mesh[cell.id]!;
     if (!sameMembers(saved.neighbours, cell.neighbours) || saved.isEdge !== cell.isEdge) {
-      throw new SaveFileError([`cell ${cell.id}'s neighbours do not match its position; the file may have been edited by hand`]);
+      throw new SaveFileError([
+        `cell ${cell.id}'s neighbours do not match its position; the file may have been edited by hand`,
+      ]);
     }
   }
   return { world, polygons };

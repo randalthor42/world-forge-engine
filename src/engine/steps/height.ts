@@ -52,7 +52,7 @@ export const heightStep: Step = {
       raw[cell.id] = h;
     }
 
-    // Ties are broken by cell id so the order never depends on the sort algorithm.
+    /** Ties are broken by cell id so the order never depends on the sort algorithm. */
     const order = mesh.map((c) => c.id).sort((a, b) => raw[a]! - raw[b]! || a - b);
     const last = Math.max(1, order.length - 1);
     order.forEach((id, rank) => {

@@ -168,7 +168,9 @@ function upgrade(raw: unknown): unknown {
     throw new SaveFileError(["its format version is missing or not a whole number"]);
   }
   if (version > SAVE_VERSION) {
-    throw new SaveFileError([`it was saved by a newer version (format ${version}); this app reads up to format ${SAVE_VERSION}`]);
+    throw new SaveFileError([
+      `it was saved by a newer version (format ${version}); this app reads up to format ${SAVE_VERSION}`,
+    ]);
   }
   while (version < SAVE_VERSION) {
     const step = MIGRATIONS[version];
@@ -201,7 +203,8 @@ function checkConsistency(save: SaveFile): string[] {
       continue;
     }
     for (const key of ["exists", "height", "moisture", "tags", "owner"] as const) {
-      if (layer[key].length !== n) add(`layers.${name}.${key} has ${layer[key].length} entries but the mesh has ${n} cells`);
+      if (layer[key].length !== n)
+        add(`layers.${name}.${key} has ${layer[key].length} entries but the mesh has ${n} cells`);
     }
   }
   if (problems.length > 0) return problems;

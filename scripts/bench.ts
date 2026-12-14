@@ -31,7 +31,15 @@ for (const cells of sizes) {
   }
   console.log(`${cells.toLocaleString("en-US")} cells`);
   for (const [label, times] of perStep) {
-    console.log(`  ${label.padEnd(10)} ${median(times).toFixed(1).padStart(8)} / ${Math.min(...times).toFixed(1).padStart(8)}`);
+    console.log(
+      `  ${label.padEnd(10)} ${median(times).toFixed(1).padStart(8)} / ${Math.min(...times)
+        .toFixed(1)
+        .padStart(8)}`,
+    );
   }
-  console.log(`  ${"Total".padEnd(10)} ${median(totals).toFixed(1).padStart(8)} / ${Math.min(...totals).toFixed(1).padStart(8)}\n`);
+  console.log(
+    `  ${"Total".padEnd(10)} ${median(totals).toFixed(1).padStart(8)} / ${Math.min(...totals)
+      .toFixed(1)
+      .padStart(8)}\n`,
+  );
 }

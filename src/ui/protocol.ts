@@ -4,8 +4,7 @@ import type { World, WorldSettings } from "../world/types";
 
 /** Messages between the page and the generation worker. */
 export type WorkerRequest =
-  | { id: number; kind: "generate"; seed: string; settings: WorldSettings }
-  | { id: number; kind: "open"; text: string };
+  { id: number; kind: "generate"; seed: string; settings: WorldSettings } | { id: number; kind: "open"; text: string };
 
 export interface LoadedWorld {
   world: World;

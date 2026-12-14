@@ -5,7 +5,7 @@ import { SaveFileError } from "../world/save";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 /** Runs generation and file loading off the main thread so the page never freezes. */
-// Typed by hand: the DOM and WebWorker type libraries cannot both be loaded in one project.
+/** Typed by hand: the DOM and WebWorker type libraries cannot both be loaded in one project. */
 const scope = self as unknown as {
   postMessage(message: WorkerResponse, transfer: Transferable[]): void;
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;

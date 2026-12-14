@@ -58,11 +58,16 @@ describe("mesh", () => {
   });
 
   it("finds the containing cell from a point (used for hover and click)", () => {
-    const grid = new SpatialGrid(world.mesh.map((c) => c.x), world.mesh.map((c) => c.y), world.width, world.height);
+    const grid = new SpatialGrid(
+      world.mesh.map((c) => c.x),
+      world.mesh.map((c) => c.y),
+      world.width,
+      world.height,
+    );
     for (const cell of world.mesh.filter((_, i) => i % 37 === 0)) {
       expect(grid.nearest(cell.x + 0.01, cell.y - 0.01)).toBe(cell.id);
     }
-    // Check against brute force at random-ish spots.
+    /** Check against brute force at random-ish spots. */
     for (let i = 0; i < 200; i++) {
       const x = (i * 97.3) % world.width;
       const y = (i * 53.9) % world.height;

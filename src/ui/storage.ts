@@ -26,6 +26,6 @@ export function saveRemembered(value: Remembered, storage: Storage = localStorag
   try {
     storage.setItem(KEY, JSON.stringify(value));
   } catch {
-    // Storage can be full or disabled; remembering is a convenience, not a requirement.
+    /** Storage can be full or disabled; remembering is a convenience, not a requirement. */
   }
 }
