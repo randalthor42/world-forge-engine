@@ -1,6 +1,7 @@
 import { createNoise2D, fractalNoise } from "../noise";
 import { randRange, randInt } from "../random";
 import { need, type Step } from "../pipeline";
+import { roundTo, VALUE_DECIMALS } from "../precision";
 
 /**
  * Height in [0, 1], built from layers:
@@ -56,7 +57,7 @@ export const heightStep: Step = {
     const order = mesh.map((c) => c.id).sort((a, b) => raw[a]! - raw[b]! || a - b);
     const last = Math.max(1, order.length - 1);
     order.forEach((id, rank) => {
-      surface[id]!.height = Math.pow(rank / last, CURVE);
+      surface[id]!.height = roundTo(Math.pow(rank / last, CURVE), VALUE_DECIMALS);
     });
   },
 };

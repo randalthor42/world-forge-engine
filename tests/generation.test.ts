@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateWorld, GENERATION_STEPS, GenerationError } from "../src/engine/generate";
 import { worldToText } from "../src/world/save";
 import { defaultSettings } from "../src/world/settings";
+import { POSITION_DECIMALS, roundTo, VALUE_DECIMALS } from "../src/engine/precision";
 import { smallWorld } from "./helpers";
 
 describe("generation", () => {
@@ -54,6 +55,18 @@ describe("generation", () => {
       const land = surface.filter((c) => c.height >= world.seaLevel).length / surface.length;
       expect(land).toBeGreaterThan(0.35);
       expect(land).toBeLessThan(0.45);
+    }
+  });
+
+  it("stores positions and values rounded, so files are short and round-trip exactly", () => {
+    const { world } = smallWorld("rounding");
+    for (const cell of world.mesh) {
+      expect(roundTo(cell.x, POSITION_DECIMALS)).toBe(cell.x);
+      expect(roundTo(cell.y, POSITION_DECIMALS)).toBe(cell.y);
+    }
+    for (const cell of world.layers.surface) {
+      expect(roundTo(cell.height, VALUE_DECIMALS)).toBe(cell.height);
+      expect(roundTo(cell.moisture, VALUE_DECIMALS)).toBe(cell.moisture);
     }
   });
 

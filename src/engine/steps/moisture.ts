@@ -1,5 +1,6 @@
 import { createNoise2D, fractalNoise } from "../noise";
 import { need, type Step } from "../pipeline";
+import { roundTo, VALUE_DECIMALS } from "../precision";
 
 /**
  * Moisture in [0, 1]: seeded fractal noise blended with nearness to water,
@@ -46,7 +47,7 @@ export const moistureStep: Step = {
       const d = dist[cell.id]!;
       const nearWater = d < 0 ? 0 : Math.max(0, 1 - d / reach);
       const n = fractalNoise(noise, cell.x * frequency, cell.y * frequency, 4, 0.5) * 0.5 + 0.5;
-      layer.moisture = clamp01(0.65 * n + 0.35 * nearWater);
+      layer.moisture = roundTo(clamp01(0.65 * n + 0.35 * nearWater), VALUE_DECIMALS);
     }
   },
 };

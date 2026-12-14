@@ -1,4 +1,5 @@
 import type { Step } from "../pipeline";
+import { POSITION_DECIMALS, roundTo } from "../precision";
 
 /**
  * Jittered grid: one point per grid square, nudged at random inside it.
@@ -18,8 +19,8 @@ export const pointsStep: Step = {
     let i = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        xs[i] = (c + 0.5 + (rng() - 0.5) * jitter) * sx;
-        ys[i] = (r + 0.5 + (rng() - 0.5) * jitter) * sy;
+        xs[i] = roundTo((c + 0.5 + (rng() - 0.5) * jitter) * sx, POSITION_DECIMALS);
+        ys[i] = roundTo((r + 0.5 + (rng() - 0.5) * jitter) * sy, POSITION_DECIMALS);
         i++;
       }
     }
