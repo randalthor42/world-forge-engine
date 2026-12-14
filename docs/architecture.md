@@ -1,0 +1,90 @@
+# Architecture
+
+Data flows one way: **settings and seed → engine → world → renderer and interface**.
+Nothing downstream writes back into the engine.
+
+```
+ seed + settings
+       │
+       ▼
+ ┌────────────┐   steps, each with its own random stream
+ │   engine   │   points → cells → height → moisture
+ └─────┬──────┘
+       │ World (mesh + layers + features) and cell outlines
+       ▼
+ ┌────────────┐        ┌──────────────┐
+ │  renderer  │ ◀────▶ │  interface   │  panels, settings, files, shortcuts
+ └────────────┘        └──────────────┘
+```
+
+## Folders and their rules
+
+| Folder | May use | Must not use |
+| --- | --- | --- |
+| `src/world` | Zod | DOM, Node, the engine |
+| `src/engine` | `src/world`, Delaunator, Alea | DOM, Node, `Math.random` |
+| `src/render` | Three.js, the engine's read-only helpers | changing world data |
+| `src/ui` | everything above | generation work on the main thread |
+
+`tsconfig.engine.json` type checks `src/engine` and `src/world` with no DOM or Node types, and
+`tests/engine-purity.test.ts` fails if `Math.random`, `window`, `document` or browser imports appear there.
+
+## The world model: mesh and layers
+
+```ts
+type Layer = "surface"; // later: "sky" | "underground" | "underwater"
+
+interface MeshCell  { id; x; y; neighbours: number[]; isEdge }
+interface LayerCell { exists; height; moisture; tags: Set<string>; owner: Record<string, string> }
+interface Feature   { id; name; type; layer; cells: number[] }
+interface World     { seed; settings; width; height; seaLevel;
+                      mesh: MeshCell[]; layers: Record<Layer, LayerCell[]>; features: Map<string, Feature> }
+```
+
+The **mesh** says where cells are and who borders whom. A **layer** says what is in those cells.
+Every layer shares the mesh, so `layers.surface[42]` and `mesh[42]` are the same spot. Only
+`surface` is filled today. A second layer adds an entry to `LAYERS` and a key in the save file;
+the mesh, the steps and the renderer already take the layer as a value.
+
+`seaLevel` lives on the world as well as in the settings, because later rules (such as a
+landmass rule aiming for a land ratio) may choose it.
+
+## Generation
+
+`generateWorld(seed, settings)` checks its input, then runs `GENERATION_STEPS` in order:
+
+1. **points:** a jittered grid of about `settings.cells` points
+2. **cells:** Delaunay triangulation (Delaunator) and Voronoi cells. A ring of ghost points outside
+   the map closes every real cell; cells touching it are edge cells. Outlines are clipped to the map.
+3. **height:** broad seeded bumps plus fractal simplex noise, pulled down at the edges, then rescaled
+   by rank so a sea level of `s` leaves about `s^(1/1.8)` of the map under water (0.40 gives about 40% land).
+4. **moisture:** fractal noise blended with nearness to water (breadth-first distance in cells).
+
+Each step is `{ id, label, run(ctx) }` and receives `createRng(seed, "step", id)`. Because every
+consumer has its own stream, adding a step or a later feature rule does not shift the numbers
+another one draws. Later rules should use keys like `createRng(seed, "feature", featureId, layer)`.
+
+The pipeline reports when each step starts and finishes, with timings, for the progress list.
+
+## Viewing
+
+The renderer draws each cell as a triangle fan with vertex colours, plus border lines, in an
+orthographic Three.js scene. It only renders when something changes. Hover and click use a
+uniform grid over cell centres (`SpatialGrid`); since cells are Voronoi regions, the nearest
+centre is the containing cell. Labels are drawn on a 2D canvas above the map from
+`world.features`, so they appear once features exist. PNG export combines both canvases.
+
+## Workers and files
+
+The page sends `generate` and `open` requests to a Web Worker and receives progress and the
+finished world. Starting a new request stops the old worker, so a slow map never blocks a new one.
+
+Save files are versioned (`SAVE_VERSION`). To change the format, add the new schema and a
+migration in `MIGRATIONS`; older files upgrade one version at a time. Opening a file rebuilds the
+cell outlines from the saved positions and refuses files whose neighbours no longer match them.
+
+## Performance
+
+`npm run bench` on a typical laptop core: about 20 ms for 10,000 cells and about 100 ms for
+50,000, most of it in triangulation. The interface adds roughly 150 ms at 50,000 cells to copy the
+world from the worker and build the GPU buffers.
