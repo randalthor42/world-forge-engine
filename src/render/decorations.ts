@@ -2,9 +2,8 @@ import { RandomStreams } from "../engine/random";
 import type { TracedLine } from "./boundary-tracer";
 import { CoastlineBuilder, type Coastlines } from "./coastline-builder";
 import type { MapCamera } from "./map-camera";
+import { DEFAULT_INK, type InkColours, type StyleLook } from "./map-style";
 import type { OverlayFrame, OverlayLayer, WorldDrawData } from "./overlay";
-
-const INK = "rgba(58, 44, 30, 0.9)";
 
 /** Move the canvas into map units: after this, drawing at (x, y) lands on map point (x, y). */
 function toMapSpace(ctx: CanvasRenderingContext2D, camera: MapCamera): void {
@@ -31,6 +30,7 @@ function toPath(lines: readonly TracedLine[]): Path2D {
  * smoothed for drawing only; the cells are never changed.
  */
 export class CoastlineLayer implements OverlayLayer {
+  private ink: InkColours = DEFAULT_INK;
   readonly id = "coastline";
   visible = false;
   private lines: Coastlines = { coast: [], rings: [] };
@@ -43,21 +43,27 @@ export class CoastlineLayer implements OverlayLayer {
     this.paths = null;
   }
 
+  applyLook(look: StyleLook): void {
+    this.ink = look.ink ?? DEFAULT_INK;
+  }
+
   draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
     this.paths ??= { coast: toPath(this.lines.coast), rings: this.lines.rings.map(toPath) };
     const px = 1 / camera.pixelsPerUnit;
     toMapSpace(ctx, camera);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
+    ctx.strokeStyle = this.ink.ring;
     this.paths.rings.forEach((ring, i) => {
-      ctx.strokeStyle = `rgba(48, 82, 100, ${0.32 - i * 0.08})`;
+      ctx.globalAlpha = Math.max(0.08, 0.36 - i * 0.09);
       ctx.lineWidth = 0.9 * px;
       ctx.stroke(ring);
     });
-    ctx.strokeStyle = "rgba(48, 82, 100, 0.2)";
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = this.ink.halo;
     ctx.lineWidth = 7 * px;
     ctx.stroke(this.paths.coast);
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = this.ink.line;
     ctx.lineWidth = 1.7 * px;
     ctx.stroke(this.paths.coast);
   }
@@ -65,19 +71,24 @@ export class CoastlineLayer implements OverlayLayer {
 
 /** A double ruled border round the map with alternating light and dark marks, as on printed maps. */
 export class FrameLayer implements OverlayLayer {
+  private ink: InkColours = DEFAULT_INK;
   readonly id = "frame";
   visible = false;
 
   /** @param markEvery Map units between the alternating marks. */
   constructor(private readonly markEvery = 50) {}
 
+  applyLook(look: StyleLook): void {
+    this.ink = look.ink ?? DEFAULT_INK;
+  }
+
   draw(ctx: CanvasRenderingContext2D, { world, camera }: OverlayFrame): void {
     const a = camera.toScreen(0, 0);
     const b = camera.toScreen(world.width, world.height);
     const band = 6;
     ctx.lineWidth = 1;
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = INK;
+    ctx.strokeStyle = this.ink.line;
+    ctx.fillStyle = this.ink.line;
     const marks = (from: number, to: number, units: number, place: (s: number, e: number) => void) => {
       const count = Math.ceil(units / this.markEvery);
       for (let i = 0; i < count; i += 2) {
@@ -103,10 +114,15 @@ export class FrameLayer implements OverlayLayer {
 
 /** An eight-pointed compass rose in the lower right of the view. */
 export class CompassLayer implements OverlayLayer {
+  private ink: InkColours = DEFAULT_INK;
   readonly id = "compass";
   visible = false;
 
   constructor(private readonly radius = 42) {}
+
+  applyLook(look: StyleLook): void {
+    this.ink = look.ink ?? DEFAULT_INK;
+  }
 
   draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
     const r = this.radius;
@@ -114,8 +130,8 @@ export class CompassLayer implements OverlayLayer {
     const cy = camera.viewportHeight - r - 64;
     ctx.translate(cx, cy);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = "rgba(244, 236, 214, 0.85)";
+    ctx.strokeStyle = this.ink.line;
+    ctx.fillStyle = this.ink.card;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
     ctx.fill();
@@ -125,7 +141,7 @@ export class CompassLayer implements OverlayLayer {
     ctx.stroke();
     this.star(ctx, r * 0.62, r * 0.12, Math.PI / 4);
     this.star(ctx, r, r * 0.16, 0);
-    ctx.fillStyle = INK;
+    ctx.fillStyle = this.ink.line;
     ctx.font = "600 13px Georgia, 'Times New Roman', serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
@@ -139,8 +155,8 @@ export class CompassLayer implements OverlayLayer {
       const tip = { x: Math.cos(angle) * length, y: Math.sin(angle) * length };
       const side = { x: Math.cos(angle + Math.PI / 2) * width, y: Math.sin(angle + Math.PI / 2) * width };
       for (const [sign, fill] of [
-        [1, INK],
-        [-1, "rgba(250, 245, 230, 0.95)"],
+        [1, this.ink.line],
+        [-1, this.ink.card],
       ] as const) {
         ctx.beginPath();
         ctx.moveTo(0, 0);

@@ -50,25 +50,26 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 - **Seed:** type any text and press Enter or **New map**. **Random** picks a new seed.
 - **Settings:** map size (1,000 to 50,000 cells), sea level (0.2 to 0.7) and roughness (0 to 1),
   each with a reset button. Values outside the limits are refused with a message.
-- **View:** the Fantasy style (the default: blended colours, hill shading, an inked coastline with depth
-  rings, paper grain, a frame and a compass), or plain Terrain, Height and Moisture colours for
-  checking the data. Cell borders (off by default) and labels can be switched on and off.
+- **View:** three painted styles with blended colours, hill shading, an inked coastline with depth
+  rings, a frame and a compass: **Storybook** (the default: bright and colourful), **Arcane** (wild
+  colours that drift in seeded swirls) and **Parchment** (muted, on paper grain). Plain Terrain,
+  Height and Moisture colours are there for checking the data. Cell borders (off by default) and labels can be switched on and off.
 - **Map:** drag to pan, scroll to zoom toward the cursor, hover to inspect, click to select.
 - **File:** save the world as JSON, open a saved world, or export the current view as PNG.
 - The last seed and settings are remembered in the browser.
 
-| Key                 | Action                                     |
-| ------------------- | ------------------------------------------ |
-| `N`                 | New map with the current seed and settings |
-| `R`                 | Random seed and new map                    |
-| `F`                 | Fit map to screen                          |
-| `1` `2` `3` `4`     | Fantasy, terrain, height, moisture styles  |
-| `B` / `L`           | Cell borders / labels on or off            |
-| `+` / `-`           | Zoom in / out                              |
-| `E`                 | Export PNG                                 |
-| `Ctrl+S` / `Ctrl+O` | Save / open a world                        |
-| `Esc`               | Clear the selection                        |
-| `?`                 | List the shortcuts                         |
+| Key                 | Action                                                         |
+| ------------------- | -------------------------------------------------------------- |
+| `N`                 | New map with the current seed and settings                     |
+| `R`                 | Random seed and new map                                        |
+| `F`                 | Fit map to screen                                              |
+| `1` to `6`          | Storybook, Arcane, Parchment, Terrain, Height, Moisture styles |
+| `B` / `L`           | Cell borders / labels on or off                                |
+| `+` / `-`           | Zoom in / out                                                  |
+| `E`                 | Export PNG                                                     |
+| `Ctrl+S` / `Ctrl+O` | Save / open a world                                            |
+| `Esc`               | Clear the selection                                            |
+| `?`                 | List the shortcuts                                             |
 
 ## Project layout
 

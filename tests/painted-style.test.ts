@@ -3,8 +3,8 @@ import { BoundaryTracer } from "../src/render/boundary-tracer";
 import { buildCellBuffers, NO_CORNER } from "../src/render/buffers";
 import { CellColourer } from "../src/render/cell-colourer";
 import { CoastlineBuilder } from "../src/render/coastline-builder";
-import { FantasyStyle } from "../src/render/fantasy-style";
-import { StyleRegistry, TerrainStyle } from "../src/render/map-style";
+import { DEFAULT_INK, type MapStyle, StyleRegistry, TerrainStyle } from "../src/render/map-style";
+import { PaintedStyle } from "../src/render/painted-style";
 import type { World } from "../src/world/types";
 import { smallWorld } from "./helpers";
 
@@ -71,7 +71,7 @@ describe("cell colourer", () => {
   });
 
   it("gives cells of the same kind one colour at a shared corner, and keeps land and water apart", () => {
-    const colours = colourer.colour(world, "surface", new FantasyStyle(), buffers);
+    const colours = colourer.colour(world, "surface", PaintedStyle.parchment(), buffers);
     const byCorner = new Map<number, Array<{ water: boolean; rgb: number[] }>>();
     for (let i = 0; i < world.mesh.length; i++) {
       const water = !isLand(world)(i);
@@ -129,11 +129,50 @@ describe("cell colourer", () => {
   });
 });
 
-describe("fantasy style", () => {
-  it("is the default and asks for its decorations", () => {
+describe("painted styles", () => {
+  const buffers = buildCellBuffers(world.mesh, polygons);
+  const colourer = new CellColourer();
+
+  it("makes Storybook the default, smooth and decorated, with its own ink", () => {
     const style = StyleRegistry.standard().default;
-    expect(style.id).toBe("fantasy");
+    expect(style.id).toBe("storybook");
     expect(style.look?.smooth).toBe(true);
-    expect(style.look?.decorations).toEqual(expect.arrayContaining(["coastline", "paper", "frame", "compass"]));
+    expect(style.look?.decorations).toEqual(expect.arrayContaining(["coastline", "frame", "compass"]));
+    expect(style.look?.ink).toBeDefined();
+    expect(style.look?.ink).not.toEqual(DEFAULT_INK);
+  });
+
+  it("keeps the paper texture for the Parchment look", () => {
+    expect(PaintedStyle.parchment().look?.decorations).toContain("paper");
+  });
+
+  it("gives every preset its own id and key", () => {
+    const presets = [PaintedStyle.storybook(), PaintedStyle.arcane(), PaintedStyle.parchment()];
+    expect(new Set(presets.map((s) => s.id)).size).toBe(3);
+    expect(
+      new Set(
+        StyleRegistry.standard()
+          .list()
+          .map((s) => s.key),
+      ).size,
+    ).toBe(StyleRegistry.standard().list().length);
+  });
+
+  it("paints the same swirls for the same seed, and changes the colours", () => {
+    const arcane = PaintedStyle.arcane();
+    const a = colourer.colour(world, "surface", arcane, buffers);
+    const b = colourer.colour(world, "surface", arcane, buffers);
+    expect(Array.from(a)).toEqual(Array.from(b));
+
+    const calm: MapStyle = {
+      id: "calm",
+      label: "Calm",
+      key: "0",
+      look: { ...arcane.look, variation: { amount: 0, swirls: 3, tints: ["#000000", "#000000"] } },
+      cellColour: (cell, ctx) => arcane.cellColour(cell, ctx),
+      legend: (ctx) => arcane.legend(ctx),
+    };
+    const plain = colourer.colour(world, "surface", calm, buffers);
+    expect(Array.from(plain)).not.toEqual(Array.from(a));
   });
 });

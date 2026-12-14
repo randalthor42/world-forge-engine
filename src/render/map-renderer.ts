@@ -127,6 +127,8 @@ export class MapRenderer {
       const layer = this.paper.find(id) ?? this.overlay.find(id);
       if (layer) layer.visible = wanted.has(id);
     }
+    this.paper.applyLook(style.look ?? {});
+    this.overlay.applyLook(style.look ?? {});
     this.repaint();
   }
 

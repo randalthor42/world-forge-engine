@@ -1,6 +1,6 @@
 import type { LayerCell } from "../world/types";
 import { ColourRamp, cssGradient, hexToRgb, mixRgb, type Rgb } from "./colour";
-import { FantasyStyle } from "./fantasy-style";
+import { PaintedStyle } from "./painted-style";
 
 export interface LegendEntry {
   title: string;
@@ -18,14 +18,45 @@ export interface StyleContext {
 /** Decorations a style can switch on. Each one is an overlay layer with the same id. */
 export type DecorationId = "coastline" | "frame" | "compass" | "paper";
 
+/** Colours for the drawn lines and the compass. */
+export interface InkColours {
+  /** Coastline, frame and compass outlines. */
+  line: string;
+  /** Soft glow drawn under the coastline. */
+  halo: string;
+  /** Depth rings in the sea; drawn fainter the further out they are. */
+  ring: string;
+  /** Compass disc and the light half of its points. */
+  card: string;
+}
+
+/** Large seeded swirls that shift cell colours toward two tints, for a painted or magical feel. */
+export interface ColourVariation {
+  /** How far colours move toward the tints, 0 to 1. */
+  amount: number;
+  /** Roughly how many swirls fit across the map. */
+  swirls: number;
+  tints: readonly [string, string];
+}
+
 /** How a style is drawn beyond the colour of each cell. All parts are optional. */
 export interface StyleLook {
   /** Blend colours across shared cell corners (land with land, water with water) for soft gradients. */
   smooth?: boolean;
   /** Strength of light from the north-west on land, 0 for none. */
   hillShade?: number;
+  variation?: ColourVariation;
   decorations?: readonly DecorationId[];
+  ink?: InkColours;
 }
+
+/** The old-map ink used when a style names none. */
+export const DEFAULT_INK: InkColours = {
+  line: "rgba(58, 44, 30, 0.9)",
+  halo: "rgba(48, 82, 100, 0.2)",
+  ring: "rgb(48, 82, 100)",
+  card: "rgba(244, 236, 214, 0.9)",
+};
 
 /**
  * How the map is coloured. Each style is one class; the renderer only knows
@@ -46,7 +77,7 @@ export interface MapStyle {
 export class TerrainStyle implements MapStyle {
   readonly id = "terrain";
   readonly label = "Terrain";
-  readonly key = "2";
+  readonly key = "4";
   private readonly deep = "#1d3a5a";
   private readonly shallow = "#4d81ad";
   private readonly land = new ColourRamp([
@@ -88,7 +119,7 @@ export class TerrainStyle implements MapStyle {
 export class HeightStyle implements MapStyle {
   readonly id = "height";
   readonly label = "Height";
-  readonly key = "3";
+  readonly key = "5";
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#000000" },
     { at: 1, colour: "#ffffff" },
@@ -116,7 +147,7 @@ export class HeightStyle implements MapStyle {
 export class MoistureStyle implements MapStyle {
   readonly id = "moisture";
   readonly label = "Moisture";
-  readonly key = "4";
+  readonly key = "6";
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#e9d9a6" },
     { at: 0.5, colour: "#7fb487" },
@@ -154,9 +185,16 @@ export class StyleRegistry {
     }
   }
 
-  /** The styles of the base app. Fantasy comes first, so it is the default. */
+  /** The styles of the base app. Storybook comes first, so it is the default. */
   static standard(): StyleRegistry {
-    return new StyleRegistry([new FantasyStyle(), new TerrainStyle(), new HeightStyle(), new MoistureStyle()]);
+    return new StyleRegistry([
+      PaintedStyle.storybook(),
+      PaintedStyle.arcane(),
+      PaintedStyle.parchment(),
+      new TerrainStyle(),
+      new HeightStyle(),
+      new MoistureStyle(),
+    ]);
   }
 
   get default(): MapStyle {

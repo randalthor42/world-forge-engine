@@ -1,5 +1,6 @@
 import type { CellPolygons } from "../engine/mesh";
 import type { Coastlines } from "./coastline-builder";
+import type { StyleLook } from "./map-style";
 import type { Layer, World } from "../world/types";
 import type { MapCamera } from "./map-camera";
 
@@ -28,6 +29,8 @@ export interface OverlayLayer {
   visible: boolean;
   /** Work out anything that depends only on the world, once per world rather than once per frame. */
   prepare?(data: WorldDrawData): void;
+  /** Take colours or other settings from the current map style. */
+  applyLook?(look: StyleLook): void;
   draw(ctx: CanvasRenderingContext2D, frame: OverlayFrame): void;
 }
 
@@ -53,6 +56,10 @@ export class OverlayCanvas {
 
   prepare(data: WorldDrawData): void {
     for (const layer of this.layers) layer.prepare?.(data);
+  }
+
+  applyLook(look: StyleLook): void {
+    for (const layer of this.layers) layer.applyLook?.(look);
   }
 
   resize(width: number, height: number, ratio: number): void {

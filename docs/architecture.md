@@ -43,7 +43,7 @@ collaborators through the constructor.
 | Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                                                                                                                                                      | `MeshBuilder`               |
 | Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                                                                                                                                                        | `Noise2D`                   |
 | Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                                                                                                                                                         | constructor arguments       |
-| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `CoastlineLayer`, `FrameLayer`, `CompassLayer`, `PaperLayer`, `StyleRegistry`, `FantasyStyle`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `CellColourer`, `BoundaryTracer`, `CoastlineBuilder`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
+| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `CoastlineLayer`, `FrameLayer`, `CompassLayer`, `PaperLayer`, `StyleRegistry`, `PaintedStyle`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `CellColourer`, `BoundaryTracer`, `CoastlineBuilder`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
 | Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                                                                                                                                                                 | `AppParts`, `KeyValueStore` |
 
 How the SOLID principles show up:
@@ -147,7 +147,11 @@ and the traced coastline (`CoastlineBuilder`). Neither contains Three.js, so bot
 `look`: `smooth` blends colours at shared corners (land with land, water with water, so coasts stay
 crisp), `hillShade` lights the land from the north-west using a least-squares slope over each cell's
 neighbours, and `decorations` switches on overlay layers. `CellColourer` turns a style into vertex
-colours. The Fantasy style uses all of it; Terrain, Height and Moisture are flat colours for checking data.
+colours. A look may also set `variation` (large seeded noise swirls that pull colours toward two tints,
+the same for the same seed) and `ink` (the colours of the coastline, frame and compass, passed to
+overlay layers through `applyLook`). `PaintedStyle` is one data-driven class with three presets,
+Storybook, Arcane and Parchment, so a new look is a new palette, not new code. Terrain, Height and
+Moisture are flat colours for checking data.
 
 **Overlays.** Two 2D canvases sit above the WebGL canvas. The first holds `PaperLayer` (seeded paper
 grain and a darker rim) and is blended with `multiply`, so it tints the map like ink on paper. The

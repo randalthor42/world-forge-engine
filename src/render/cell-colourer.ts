@@ -1,6 +1,9 @@
 import type { Layer, World } from "../world/types";
 import { NO_CORNER, type CellBuffers } from "./buffers";
-import type { MapStyle } from "./map-style";
+import { FractalNoise, SimplexNoise } from "../engine/noise";
+import { RandomStreams } from "../engine/random";
+import { hexToRgb } from "./colour";
+import type { ColourVariation, MapStyle } from "./map-style";
 
 const NORTH_WEST = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 };
 
@@ -17,6 +20,9 @@ export class CellColourer {
     const ctx = { seaLevel: world.seaLevel };
     const own = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) own.set(style.cellColour(cells[i]!, ctx), i * 3);
+
+    const variation = style.look?.variation;
+    if (variation && variation.amount > 0) this.swirl(world, own, variation);
 
     const shade = style.look?.hillShade ?? 0;
     if (shade > 0) {
@@ -78,6 +84,29 @@ export class CellColourer {
       factors[m.id] = 1 + strength * Math.max(-1, Math.min(1, lit)) * 0.4;
     }
     return factors;
+  }
+
+  /**
+   * Shift colours toward two tints following large seeded swirls of noise, so
+   * the same seed always gets the same swirls.
+   */
+  private swirl(world: World, own: Float32Array, variation: ColourVariation): void {
+    const noise = new FractalNoise(
+      new SimplexNoise(new RandomStreams(world.seed).stream("style", "swirl")),
+      3,
+      0.5,
+      variation.swirls / world.width,
+    );
+    const tints = variation.tints.map(hexToRgb);
+    for (const cell of world.mesh) {
+      const t = noise.sample(cell.x, cell.y);
+      const tint = tints[t > 0 ? 0 : 1]!;
+      const amount = Math.min(1, Math.abs(t) * 1.6) * variation.amount;
+      for (let c = 0; c < 3; c++) {
+        const i = cell.id * 3 + c;
+        own[i] = own[i]! + (tint[c]! - own[i]!) * amount;
+      }
+    }
   }
 
   /** Average colour at each corner, kept apart for land (slot 0) and water (slot 1) so coasts stay crisp. */

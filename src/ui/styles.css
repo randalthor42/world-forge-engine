@@ -166,17 +166,12 @@ input[aria-invalid="true"] {
 }
 
 .segmented {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
 }
 .segmented button {
-  flex: 1;
-  border-radius: 0;
-}
-.segmented button:first-child {
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-.segmented button:last-child {
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: var(--radius);
 }
 .segmented button[aria-checked="true"] {
   background: var(--accent);
