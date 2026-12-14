@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+out/
+*.log
+.env*
+!.env.example
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+
+# Generated worlds from the CLI
+worlds/
+
+# Assistant and editor config that must not ship with this repo
+AGENTS.md
+CLAUDE.md
+.claude/
+.cursor/
+.serena/
+.github/copilot-instructions.md

@@ -1,0 +1,9 @@
+{
+  "//": "The engine and world model must run without a browser or Node APIs: no DOM lib, no @types/node.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/engine", "src/world", "src/types"]
+}
