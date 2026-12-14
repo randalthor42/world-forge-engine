@@ -1,43 +1,38 @@
-import { createNoise2D, fractalNoise } from "../noise";
-import { need, type Step } from "../pipeline";
+import { FractalNoise, SimplexNoise } from "../noise";
+import { need, type GenerationStep, type StepContext } from "../pipeline";
 import { roundTo, VALUE_DECIMALS } from "../precision";
+import { MeshTopology } from "../topology";
+
+export interface MoistureOptions {
+  /** How many cells inland the sea still makes the land wetter. */
+  coastReach: number;
+  /** Share of moisture that comes from nearness to water rather than noise (0 to 1). */
+  coastWeight: number;
+}
+
+const DEFAULT_MOISTURE: MoistureOptions = { coastReach: 12, coastWeight: 0.35 };
 
 /**
  * Moisture in [0, 1]: seeded fractal noise blended with nearness to water,
  * so coasts tend to be wetter than the heart of a continent. Water cells are 1.
  */
-export const moistureStep: Step = {
-  id: "moisture",
-  label: "Moisture",
-  run({ settings, height, width, rng, state }) {
-    const mesh = need(state.mesh, "cells", "moisture");
-    const surface = need(state.surface, "heights", "moisture");
-    const noise = createNoise2D(rng);
-    const frequency = 3 / Math.min(width, height);
+export class MoistureStep implements GenerationStep {
+  readonly id = "moisture";
+  readonly label = "Moisture";
+  private readonly options: MoistureOptions;
+
+  constructor(options: Partial<MoistureOptions> = {}) {
+    this.options = { ...DEFAULT_MOISTURE, ...options };
+  }
+
+  run({ settings, height, width, rng, state }: StepContext): void {
+    const mesh = need(state.mesh, "cells", this.id);
+    const surface = need(state.surface, "heights", this.id);
+    const noise = new FractalNoise(new SimplexNoise(rng), 4, 0.5, 3 / Math.min(width, height));
     const seaLevel = settings.seaLevel;
+    const dist = new MeshTopology(mesh).distanceFrom((id) => surface[id]!.height < seaLevel);
+    const { coastReach, coastWeight } = this.options;
 
-    /** Breadth-first distance (in cell steps) from the nearest water cell. */
-    const dist = new Int32Array(mesh.length).fill(-1);
-    const queue = new Int32Array(mesh.length);
-    let head = 0;
-    let tail = 0;
-    for (const cell of mesh) {
-      if (surface[cell.id]!.height < seaLevel) {
-        dist[cell.id] = 0;
-        queue[tail++] = cell.id;
-      }
-    }
-    while (head < tail) {
-      const id = queue[head++]!;
-      for (const nb of mesh[id]!.neighbours) {
-        if (dist[nb] === -1) {
-          dist[nb] = dist[id]! + 1;
-          queue[tail++] = nb;
-        }
-      }
-    }
-
-    const reach = 12;
     for (const cell of mesh) {
       const layer = surface[cell.id]!;
       if (layer.height < seaLevel) {
@@ -45,13 +40,10 @@ export const moistureStep: Step = {
         continue;
       }
       const d = dist[cell.id]!;
-      const nearWater = d < 0 ? 0 : Math.max(0, 1 - d / reach);
-      const n = fractalNoise(noise, cell.x * frequency, cell.y * frequency, 4, 0.5) * 0.5 + 0.5;
-      layer.moisture = roundTo(clamp01(0.65 * n + 0.35 * nearWater), VALUE_DECIMALS);
+      const nearWater = d < 0 ? 0 : Math.max(0, 1 - d / coastReach);
+      const n = noise.sample(cell.x, cell.y) * 0.5 + 0.5;
+      const value = Math.min(1, Math.max(0, (1 - coastWeight) * n + coastWeight * nearWater));
+      layer.moisture = roundTo(value, VALUE_DECIMALS);
     }
-  },
-};
-
-function clamp01(v: number): number {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
+  }
 }

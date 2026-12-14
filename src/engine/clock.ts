@@ -1,7 +1,16 @@
 /**
- * Wall-clock time in milliseconds, for timings only. Never feed this into
- * generation: results must depend on the seed alone.
+ * A source of wall-clock time in milliseconds, used for timings only.
+ * Generation results must never depend on it.
  */
-const perf = (globalThis as { performance?: { now(): number } }).performance;
+export interface Clock {
+  now(): number;
+}
 
-export const now: () => number = perf ? () => perf.now() : () => Date.now();
+/** The real clock: `performance.now()` where it exists, `Date.now()` otherwise. */
+export class SystemClock implements Clock {
+  private readonly perf = (globalThis as { performance?: { now(): number } }).performance;
+
+  now(): number {
+    return this.perf ? this.perf.now() : Date.now();
+  }
+}

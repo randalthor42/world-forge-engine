@@ -78,60 +78,73 @@ export function defaultSettings(): WorldSettings {
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
-/**
- * Turn zod issues into short sentences a user can act on.
- * With `showPath`, each line starts with where the problem is (useful for files).
- */
-export function describeIssues(error: z.ZodError, showPath = true, limit = 6): string[] {
-  const lines = error.issues.slice(0, limit).map((issue) => {
-    const path = issue.path.join(".");
-    const message =
-      issue.code === "unrecognized_keys"
-        ? `unknown field${issue.keys.length > 1 ? "s" : ""} ${issue.keys.join(", ")}`
-        : issue.code === "invalid_type" && issue.message.endsWith("received undefined")
-          ? "is missing"
-          : issue.message;
-    return showPath && path ? `${path}: ${message}` : message;
-  });
-  if (error.issues.length > limit)
-    lines.push(`…and ${error.issues.length - limit} more problem${error.issues.length - limit > 1 ? "s" : ""}`);
-  return lines;
+/** Turns Zod issues into short sentences a user can act on. */
+export class IssueFormatter {
+  /**
+   * @param showPath Start each line with where the problem is (useful for files).
+   * @param limit How many problems to list before summarising the rest.
+   */
+  constructor(
+    private readonly showPath = true,
+    private readonly limit = 6,
+  ) {}
+
+  format(error: z.ZodError): string[] {
+    const lines = error.issues.slice(0, this.limit).map((issue) => {
+      const path = issue.path.join(".");
+      const message =
+        issue.code === "unrecognized_keys"
+          ? `unknown field${issue.keys.length > 1 ? "s" : ""} ${issue.keys.join(", ")}`
+          : issue.code === "invalid_type" && issue.message.endsWith("received undefined")
+            ? "is missing"
+            : issue.message;
+      return this.showPath && path ? `${path}: ${message}` : message;
+    });
+    const rest = error.issues.length - this.limit;
+    if (rest > 0) lines.push(`…and ${rest} more problem${rest > 1 ? "s" : ""}`);
+    return lines;
+  }
 }
 
-export function validateSettings(input: unknown): Validated<WorldSettings> {
-  const result = settingsSchema.safeParse(input);
-  return result.success ? { ok: true, value: result.data } : { ok: false, errors: describeIssues(result.error, false) };
+/** Checks a seed and settings typed by a user, read from storage or passed on the command line. */
+export class WorldInputValidator {
+  private readonly formatter = new IssueFormatter(false);
+
+  settings(input: unknown): Validated<WorldSettings> {
+    return this.parse(settingsSchema, input);
+  }
+
+  seed(input: unknown): Validated<string> {
+    return this.parse(seedSchema, input);
+  }
+
+  /** Both at once, with every problem listed. */
+  check(seed: unknown, settings: unknown): Validated<{ seed: string; settings: WorldSettings }> {
+    const s = this.seed(seed);
+    const w = this.settings(settings);
+    if (s.ok && w.ok) return { ok: true, value: { seed: s.value, settings: w.value } };
+    return { ok: false, errors: [...(s.ok ? [] : s.errors), ...(w.ok ? [] : w.errors)] };
+  }
+
+  private parse<T>(schema: z.ZodType<T>, input: unknown): Validated<T> {
+    const result = schema.safeParse(input);
+    return result.success
+      ? { ok: true, value: result.data }
+      : { ok: false, errors: this.formatter.format(result.error) };
+  }
 }
 
-export function validateSeed(input: unknown): Validated<string> {
-  const result = seedSchema.safeParse(input);
-  return result.success ? { ok: true, value: result.data } : { ok: false, errors: describeIssues(result.error, false) };
-}
+const SEED_WORDS =
+  "amber ash brine cinder dusk ember fen frost gale glen haze iron moss mist oak rune shale storm thorn vale".split(
+    " ",
+  );
 
-/** A friendly random seed made from the given random source (never Math.random in the engine). */
-export function makeSeed(random: () => number): string {
-  const words = [
-    "amber",
-    "ash",
-    "brine",
-    "cinder",
-    "dusk",
-    "ember",
-    "fen",
-    "frost",
-    "gale",
-    "glen",
-    "haze",
-    "iron",
-    "moss",
-    "mist",
-    "oak",
-    "rune",
-    "shale",
-    "storm",
-    "thorn",
-    "vale",
-  ];
-  const pick = () => words[Math.floor(random() * words.length)] ?? "vale";
-  return `${pick()}-${pick()}-${Math.floor(random() * 9000) + 1000}`;
+/** Makes friendly seeds such as "frost-vale-4821" from a random source it is given. */
+export class SeedNamer {
+  constructor(private readonly random: () => number) {}
+
+  next(): string {
+    const pick = () => SEED_WORDS[Math.floor(this.random() * SEED_WORDS.length)] ?? "vale";
+    return `${pick()}-${pick()}-${Math.floor(this.random() * 9000) + 1000}`;
+  }
 }

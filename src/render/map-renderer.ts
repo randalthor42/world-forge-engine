@@ -1,67 +1,57 @@
 import * as THREE from "three";
 import type { CellPolygons } from "../engine/mesh";
-import { SpatialGrid } from "../engine/spatial";
 import type { Layer, World } from "../world/types";
 import { buildCellBuffers, type CellBuffers } from "./buffers";
-import { cellColour, type ViewMode } from "./palettes";
+import { CellHighlight } from "./cell-highlight";
+import { CellPicker } from "./cell-picker";
+import { CellSurface } from "./cell-surface";
+import { MapCamera } from "./map-camera";
+import type { MapStyle } from "./map-style";
+import { LabelLayer, OverlayCanvas } from "./overlay";
+import { PointerController } from "./pointer-controller";
 
 export interface MapRendererOptions {
+  style: MapStyle;
   onHover?: (cellId: number | null) => void;
   onSelect?: (cellId: number | null) => void;
-  /** Called whenever the visible part of the map changes. */
-  onViewChange?: () => void;
 }
 
 const BACKGROUND = 0x0e1620;
-const DRAG_THRESHOLD_PX = 4;
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 60;
 
 /**
- * Draws one layer of a world as a flat top-down map with Three.js.
+ * Shows one layer of a world as a flat top-down map.
  *
- * Map coordinates have y pointing down (like the screen); the scene uses
- * y up, so geometry is stored with y negated. The view is a centre point in
- * map units plus a scale in pixels per map unit.
+ * A facade over small parts that each do one job: MapCamera (the view),
+ * CellSurface (filled cells and borders), CellHighlight (hover and selection),
+ * OverlayCanvas (labels and other 2D layers), CellPicker (what is under the
+ * pointer) and PointerController (input). This class owns the WebGL context
+ * and decides when to draw.
+ *
+ * Map coordinates have y pointing down; the scene has y up, so geometry is stored with y negated.
  */
 export class MapRenderer {
   readonly canvas: HTMLCanvasElement;
-  private readonly labelCanvas: HTMLCanvasElement;
+  readonly camera = new MapCamera();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+  private readonly sceneCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+  private readonly surface: CellSurface;
+  private readonly highlight: CellHighlight;
+  private readonly overlay = new OverlayCanvas("map-labels").add(new LabelLayer());
   private readonly resizeObserver: ResizeObserver;
 
   private world: World | null = null;
-  private polygons: CellPolygons | null = null;
-  private buffers: CellBuffers | null = null;
-  private grid: SpatialGrid | null = null;
+  private picker: CellPicker | null = null;
   private layer: Layer = "surface";
-  private mode: ViewMode = "terrain";
-  private showBorders = true;
-  private showLabels = true;
-
-  private cells: THREE.Mesh | null = null;
-  private borders: THREE.LineSegments | null = null;
-  private readonly hoverLine: THREE.LineLoop;
-  private readonly selectLine: THREE.LineLoop;
-  private readonly selectFill: THREE.Mesh;
-  private hovered: number | null = null;
+  private style: MapStyle;
   private selected: number | null = null;
-
-  private centreX = 0;
-  private centreY = 0;
-  private scale = 1;
-  private fitScale = 1;
-  private width = 1;
-  private height = 1;
   private frame = 0;
-  private drag: { x: number; y: number; cx: number; cy: number; moved: boolean; pointer: number } | null = null;
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly options: MapRendererOptions = {},
+    private readonly options: MapRendererOptions,
   ) {
+    this.style = options.style;
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     } catch {
@@ -74,24 +64,27 @@ export class MapRenderer {
     this.renderer.setClearColor(BACKGROUND);
     this.canvas = this.renderer.domElement;
     this.canvas.className = "map-canvas";
-    this.labelCanvas = document.createElement("canvas");
-    this.labelCanvas.className = "map-labels";
-    container.append(this.canvas, this.labelCanvas);
+    container.append(this.canvas, this.overlay.canvas);
 
-    this.hoverLine = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff }));
-    this.hoverLine.position.z = 3;
-    this.selectLine = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd34d }));
-    this.selectLine.position.z = 4;
-    this.selectFill = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
-    );
-    this.selectFill.position.z = 2;
-    this.scene.add(this.hoverLine, this.selectLine, this.selectFill);
+    this.surface = new CellSurface(this.scene);
+    this.highlight = new CellHighlight(this.scene);
+    new PointerController(this.canvas, {
+      camera: this.camera,
+      cellAt: (px, py) => this.cellAt(px, py),
+      viewChanged: () => this.viewChanged(),
+      hover: (id) => {
+        this.highlight.hover(id);
+        this.requestRender();
+        this.options.onHover?.(id);
+      },
+      select: (id) => {
+        this.setSelected(id);
+        this.options.onSelect?.(id);
+      },
+    });
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
-    this.bindPointer();
     this.resize();
   }
 
@@ -101,55 +94,39 @@ export class MapRenderer {
    */
   setWorld(world: World, polygons: CellPolygons, buffers?: CellBuffers): void {
     this.world = world;
-    this.polygons = polygons;
-    this.grid = new SpatialGrid(
-      world.mesh.map((c) => c.x),
-      world.mesh.map((c) => c.y),
-      world.width,
-      world.height,
-    );
-    this.hovered = null;
+    this.picker = new CellPicker(world);
     this.selected = null;
-    this.rebuild(buffers ?? buildCellBuffers(world.mesh, polygons));
+    this.surface.load(buffers ?? buildCellBuffers(world.mesh, polygons));
+    this.highlight.setPolygons(polygons);
+    this.repaint();
     this.fit();
   }
 
   setLayer(layer: Layer): void {
     this.layer = layer;
-    this.recolour();
+    this.repaint();
   }
 
-  setViewMode(mode: ViewMode): void {
-    this.mode = mode;
-    this.recolour();
+  setStyle(style: MapStyle): void {
+    this.style = style;
+    this.repaint();
   }
 
   setBordersVisible(visible: boolean): void {
-    this.showBorders = visible;
-    if (this.borders) this.borders.visible = visible;
+    this.surface.setBordersVisible(visible);
     this.requestRender();
   }
 
   setLabelsVisible(visible: boolean): void {
-    this.showLabels = visible;
-    this.requestRender();
-  }
-
-  setHovered(cellId: number | null): void {
-    this.hovered = cellId;
-    this.outline(this.hoverLine, cellId);
+    const labels = this.overlay.find("labels");
+    if (labels) labels.visible = visible;
     this.requestRender();
   }
 
   setSelected(cellId: number | null): void {
     this.selected = cellId;
-    this.outline(this.selectLine, cellId);
-    this.fillCell(this.selectFill, cellId);
+    this.highlight.select(cellId);
     this.requestRender();
-  }
-
-  get hoveredCell(): number | null {
-    return this.hovered;
   }
 
   get selectedCell(): number | null {
@@ -157,35 +134,23 @@ export class MapRenderer {
   }
 
   fit(): void {
-    const w = this.world?.width ?? 1;
-    const h = this.world?.height ?? 1;
-    this.fitScale = Math.min(this.width / w, this.height / h) * 0.96;
-    this.scale = this.fitScale;
-    this.centreX = w / 2;
-    this.centreY = h / 2;
-    this.updateCamera();
+    this.camera.fit(this.world?.width ?? 1, this.world?.height ?? 1);
+    this.viewChanged();
   }
 
-  /** Zoom by `factor`, keeping the map point under (px, py) in place. */
-  zoomAt(factor: number, px = this.width / 2, py = this.height / 2): void {
-    const before = this.toMap(px, py);
-    this.scale = Math.min(this.fitScale * MAX_ZOOM, Math.max(this.fitScale * MIN_ZOOM, this.scale * factor));
-    const after = this.toMap(px, py);
-    this.centreX += before.x - after.x;
-    this.centreY += before.y - after.y;
-    this.updateCamera();
+  zoomBy(factor: number): void {
+    this.camera.zoomAt(factor);
+    this.viewChanged();
   }
 
-  /** The cell under a point given in pixels relative to the map's top-left corner, or null. */
+  /** The cell under a point given in pixels from the map's top-left corner, or null. */
   cellAt(px: number, py: number): number | null {
-    if (!this.world || !this.grid) return null;
-    const { x, y } = this.toMap(px, py);
-    if (x < 0 || y < 0 || x > this.world.width || y > this.world.height) return null;
-    const id = this.grid.nearest(x, y);
-    return id < 0 ? null : id;
+    if (!this.picker) return null;
+    const { x, y } = this.camera.toMap(px, py);
+    return this.picker.cellAt(x, y);
   }
 
-  /** A PNG of exactly what is on screen, labels included. */
+  /** A PNG of exactly what is on screen, overlays included. */
   async exportPng(): Promise<Blob> {
     this.renderNow();
     const out = document.createElement("canvas");
@@ -194,7 +159,7 @@ export class MapRenderer {
     const ctx = out.getContext("2d");
     if (!ctx) throw new Error("Could not create an image to export");
     ctx.drawImage(this.canvas, 0, 0);
-    ctx.drawImage(this.labelCanvas, 0, 0, out.width, out.height);
+    ctx.drawImage(this.overlay.canvas, 0, 0, out.width, out.height);
     return new Promise((resolve, reject) =>
       out.toBlob(
         (blob) => (blob ? resolve(blob) : reject(new Error("The browser could not encode the PNG"))),
@@ -206,42 +171,35 @@ export class MapRenderer {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
-    this.clearMeshes();
+    this.surface.dispose();
     this.renderer.dispose();
     this.canvas.remove();
-    this.labelCanvas.remove();
+    this.overlay.canvas.remove();
   }
 
-  private toMap(px: number, py: number): { x: number; y: number } {
-    return {
-      x: this.centreX + (px - this.width / 2) / this.scale,
-      y: this.centreY + (py - this.height / 2) / this.scale,
-    };
+  private repaint(): void {
+    if (this.world) this.surface.paint(this.world, this.layer, this.style);
+    this.requestRender();
   }
 
   private resize(): void {
     const rect = this.container.getBoundingClientRect();
-    const wasFitted = Math.abs(this.scale - this.fitScale) < 1e-9;
-    this.width = Math.max(1, Math.floor(rect.width));
-    this.height = Math.max(1, Math.floor(rect.height));
-    this.renderer.setSize(this.width, this.height, false);
-    const ratio = this.renderer.getPixelRatio();
-    this.labelCanvas.width = Math.floor(this.width * ratio);
-    this.labelCanvas.height = Math.floor(this.height * ratio);
-    if (wasFitted) this.fit();
-    else this.updateCamera();
+    const width = Math.max(1, Math.floor(rect.width));
+    const height = Math.max(1, Math.floor(rect.height));
+    this.renderer.setSize(width, height, false);
+    this.overlay.resize(width, height, this.renderer.getPixelRatio());
+    this.camera.setViewport(width, height);
+    this.viewChanged();
   }
 
-  private updateCamera(): void {
-    const halfW = this.width / 2 / this.scale;
-    const halfH = this.height / 2 / this.scale;
-    this.camera.left = this.centreX - halfW;
-    this.camera.right = this.centreX + halfW;
-    this.camera.top = -(this.centreY - halfH);
-    this.camera.bottom = -(this.centreY + halfH);
-    this.camera.updateProjectionMatrix();
+  private viewChanged(): void {
+    const view = this.camera.visible();
+    this.sceneCamera.left = view.left;
+    this.sceneCamera.right = view.right;
+    this.sceneCamera.top = -view.top;
+    this.sceneCamera.bottom = -view.bottom;
+    this.sceneCamera.updateProjectionMatrix();
     this.requestRender();
-    this.options.onViewChange?.();
   }
 
   private requestRender(): void {
@@ -253,191 +211,7 @@ export class MapRenderer {
   }
 
   private renderNow(): void {
-    this.renderer.render(this.scene, this.camera);
-    this.drawLabels();
-  }
-
-  private clearMeshes(): void {
-    for (const obj of [this.cells, this.borders]) {
-      if (!obj) continue;
-      this.scene.remove(obj);
-      obj.geometry.dispose();
-      (obj.material as THREE.Material).dispose();
-    }
-    this.cells = null;
-    this.borders = null;
-  }
-
-  /** Upload the cell fill (a triangle fan per cell) and the border lines. */
-  private rebuild(buffers: CellBuffers): void {
-    this.clearMeshes();
-    this.buffers = buffers;
-    const vertexCount = buffers.positions.length / 3;
-    const fill = new THREE.BufferGeometry();
-    fill.setAttribute("position", new THREE.BufferAttribute(buffers.positions, 3));
-    fill.setAttribute("color", new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
-    fill.setIndex(new THREE.BufferAttribute(buffers.indices, 1));
-    this.cells = new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-
-    const edge = new THREE.BufferGeometry();
-    edge.setAttribute("position", new THREE.BufferAttribute(buffers.borders, 3));
-    this.borders = new THREE.LineSegments(
-      edge,
-      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }),
-    );
-    this.borders.visible = this.showBorders;
-    this.scene.add(this.cells, this.borders);
-    this.recolour();
-  }
-
-  private recolour(): void {
-    const world = this.world;
-    const buffers = this.buffers;
-    if (!world || !buffers || !this.cells) return;
-    const layer = world.layers[this.layer];
-    const colours = this.cells.geometry.getAttribute("color") as THREE.BufferAttribute;
-    const data = colours.array as Float32Array;
-    const offsets = buffers.vertexOffsets;
-    for (let i = 0; i < world.mesh.length; i++) {
-      const [r, g, b] = cellColour(this.mode, layer[i]!, world.seaLevel);
-      for (let v = offsets[i]!; v < offsets[i + 1]!; v++) {
-        data[v * 3] = r;
-        data[v * 3 + 1] = g;
-        data[v * 3 + 2] = b;
-      }
-    }
-    colours.needsUpdate = true;
-    this.requestRender();
-  }
-
-  private cellRing(cellId: number): number[] {
-    const polys = this.polygons;
-    if (!polys) return [];
-    const out: number[] = [];
-    for (let k = polys.offsets[cellId]!; k < polys.offsets[cellId + 1]!; k++) {
-      out.push(polys.vertices[2 * k]!, -polys.vertices[2 * k + 1]!, 0);
-    }
-    return out;
-  }
-
-  private outline(line: THREE.LineLoop, cellId: number | null): void {
-    const ring = cellId === null ? [] : this.cellRing(cellId);
-    line.geometry.dispose();
-    line.geometry = new THREE.BufferGeometry();
-    line.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(ring), 3));
-    line.visible = ring.length > 0;
-  }
-
-  private fillCell(mesh: THREE.Mesh, cellId: number | null): void {
-    const ring = cellId === null ? [] : this.cellRing(cellId);
-    const count = ring.length / 3;
-    const index: number[] = [];
-    for (let k = 1; k + 1 < count; k++) index.push(0, k, k + 1);
-    mesh.geometry.dispose();
-    mesh.geometry = new THREE.BufferGeometry();
-    mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(ring), 3));
-    mesh.geometry.setIndex(index);
-    mesh.visible = count >= 3;
-  }
-
-  /** Names of features on the current layer, at the middle of their cells. Empty until features exist. */
-  private drawLabels(): void {
-    const ctx = this.labelCanvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, this.labelCanvas.width, this.labelCanvas.height);
-    const world = this.world;
-    if (!world || !this.showLabels || world.features.size === 0) return;
-    const ratio = this.renderer.getPixelRatio();
-    ctx.save();
-    ctx.scale(ratio, ratio);
-    ctx.font = "600 13px Georgia, 'Times New Roman', serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-    ctx.fillStyle = "#1d1a16";
-    for (const feature of world.features.values()) {
-      if (feature.layer !== this.layer || feature.cells.length === 0 || !feature.name) continue;
-      let sx = 0;
-      let sy = 0;
-      for (const id of feature.cells) {
-        sx += world.mesh[id]!.x;
-        sy += world.mesh[id]!.y;
-      }
-      const px = (sx / feature.cells.length - this.centreX) * this.scale + this.width / 2;
-      const py = (sy / feature.cells.length - this.centreY) * this.scale + this.height / 2;
-      ctx.strokeText(feature.name, px, py);
-      ctx.fillText(feature.name, px, py);
-    }
-    ctx.restore();
-  }
-
-  private bindPointer(): void {
-    const el = this.canvas;
-    const local = (e: PointerEvent | WheelEvent) => {
-      const r = el.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    };
-
-    el.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      const p = local(e);
-      this.drag = { x: p.x, y: p.y, cx: this.centreX, cy: this.centreY, moved: false, pointer: e.pointerId };
-      el.setPointerCapture(e.pointerId);
-    });
-
-    el.addEventListener("pointermove", (e) => {
-      const p = local(e);
-      if (this.drag && this.drag.pointer === e.pointerId) {
-        const dx = p.x - this.drag.x;
-        const dy = p.y - this.drag.y;
-        if (!this.drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-        this.drag.moved = true;
-        el.classList.add("dragging");
-        this.centreX = this.drag.cx - dx / this.scale;
-        this.centreY = this.drag.cy - dy / this.scale;
-        this.updateCamera();
-        return;
-      }
-      const id = this.cellAt(p.x, p.y);
-      if (id !== this.hovered) {
-        this.setHovered(id);
-        this.options.onHover?.(id);
-      }
-    });
-
-    const endDrag = (e: PointerEvent) => {
-      if (!this.drag || this.drag.pointer !== e.pointerId) return;
-      const wasClick = !this.drag.moved && e.type === "pointerup";
-      this.drag = null;
-      el.classList.remove("dragging");
-      if (wasClick) {
-        const p = local(e);
-        const id = this.cellAt(p.x, p.y);
-        this.setSelected(id);
-        this.options.onSelect?.(id);
-      }
-    };
-    el.addEventListener("pointerup", endDrag);
-    el.addEventListener("pointercancel", endDrag);
-
-    el.addEventListener("pointerleave", () => {
-      if (this.drag) return;
-      if (this.hovered !== null) {
-        this.setHovered(null);
-        this.options.onHover?.(null);
-      }
-    });
-
-    el.addEventListener(
-      "wheel",
-      (e) => {
-        e.preventDefault();
-        const p = local(e);
-        const amount = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 16 : e.deltaY;
-        this.zoomAt(Math.exp(-amount * 0.0015), p.x, p.y);
-      },
-      { passive: false },
-    );
+    this.renderer.render(this.scene, this.sceneCamera);
+    this.overlay.draw(this.world ? { world: this.world, layer: this.layer, camera: this.camera } : null);
   }
 }

@@ -19,15 +19,19 @@ export function byId<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
-export function download(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = el("a", { attrs: { href: url, download: filename } });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+/** Saves files the app creates (worlds, images) through the browser's download. */
+export class FileDownloader {
+  save(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = el("a", { attrs: { href: url, download: filename } });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
-export function safeFilename(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "world";
+  /** A file name made only of letters, digits, dots, dashes and underscores. */
+  static safeName(name: string): string {
+    return name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "world";
+  }
 }

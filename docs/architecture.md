@@ -30,6 +30,40 @@ Nothing downstream writes back into the engine.
 ESLint rejects `Math.random` and browser globals there, and `tests/engine-purity.test.ts` fails if
 they or browser imports appear.
 
+## Classes and how they depend on each other
+
+World data (`World`, `MeshCell`, `LayerCell`, `Feature`) stays as plain interfaces: it crosses the
+worker boundary and goes into JSON, and class instances lose their methods on both trips.
+Behaviour lives in classes, each with one job, that depend on small interfaces and get their
+collaborators through the constructor.
+
+| Area                 | Classes                                                                                                                                                                                                              | Swappable through           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Generation           | `WorldGenerator`, `GenerationPipeline`, `PointsStep`, `CellsStep`, `HeightStep`, `MoistureStep`                                                                                                                      | `GenerationStep`, `Clock`   |
+| Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                  | `MeshBuilder`               |
+| Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                    | `Noise2D`                   |
+| Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                     | constructor arguments       |
+| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `StyleRegistry`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
+| Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                             | `AppParts`, `KeyValueStore` |
+
+How the SOLID principles show up:
+
+- **Single responsibility:** the old 400-line renderer is now a facade over a camera, a cell surface,
+  highlights, an overlay, a picker and an input controller. Saving is split into serializer,
+  migrations and consistency check.
+- **Open/closed:** a new generation step, map style or overlay is a new class passed in or registered.
+  `WorldGenerator`, `StyleRegistry` and `OverlayCanvas` do not change.
+- **Liskov substitution:** anything that implements `GenerationStep`, `MapStyle`, `Noise2D`,
+  `MeshBuilder` or `OverlayLayer` can replace another. The tests do this with a stand-in step and style.
+- **Interface segregation:** the interfaces are small: a step has `run`, a style has `cellColour` and
+  `legend`, storage is just `getItem` and `setItem`.
+- **Dependency inversion:** high-level classes receive what they use (`WorldGenerator` its steps,
+  validator and clock; `WorkerHost` its generator, loader, clock and reply channel; `App` its
+  `AppParts`), so tests run them without a browser or worker.
+
+Small stateless helpers (`randInt`, `roundTo`, `hexToRgb`, `buildCellBuffers`, `el`) stay plain
+functions: there is one way to do each, and nothing to inject.
+
 ## The world model: mesh and layers
 
 ```ts
@@ -78,7 +112,8 @@ landmass rule aiming for a land ratio) may choose it.
 
 ## Generation
 
-`generateWorld(seed, settings)` checks its input, then runs `GENERATION_STEPS` in order:
+`new WorldGenerator().generate(seed, settings)` checks its input, then runs its steps in order
+(`defaultSteps()` unless others are passed in):
 
 1. **points:** a jittered grid of about `settings.cells` points
 2. **cells:** Delaunay triangulation (Delaunator) and Voronoi cells. A ring of ghost points outside
@@ -87,9 +122,10 @@ landmass rule aiming for a land ratio) may choose it.
    by rank so a sea level of `s` leaves about `s^(1/1.8)` of the map under water (0.40 gives about 40% land).
 4. **moisture:** fractal noise blended with nearness to water (breadth-first distance in cells).
 
-Each step is `{ id, label, run(ctx) }` and receives `createRng(seed, "step", id)`. Because every
+Each step implements `GenerationStep` (`id`, `label`, `run(ctx)`) and receives the stream
+`new RandomStreams(seed).stream("step", id)`. Because every
 consumer has its own stream, adding a step or a later feature rule does not shift the numbers
-another one draws. Later rules should use keys like `createRng(seed, "feature", featureId, layer)`.
+another one draws. Later rules should use keys like `stream("feature", featureId, layer)`.
 
 The pipeline reports when each step starts and finishes, with timings, for the progress list.
 
@@ -110,8 +146,8 @@ centre is the containing cell. Labels are drawn on a 2D canvas above the map fro
 The page sends `generate` and `open` requests to a Web Worker and receives progress, then the
 finished world, its cell outlines and its draw buffers. Starting a new request stops the old worker, so a slow map never blocks a new one.
 
-Save files are versioned (`SAVE_VERSION`). To change the format, add the new schema and a
-migration in `MIGRATIONS`; older files upgrade one version at a time. Opening a file rebuilds the
+Save files are versioned (`SAVE_VERSION`). To change the format, add the new schema and register a
+migration in `SaveMigrations.standard()`; older files upgrade one version at a time. Opening a file rebuilds the
 cell outlines from the saved positions and refuses files whose neighbours no longer match them.
 
 ## Performance

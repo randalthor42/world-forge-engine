@@ -4,15 +4,19 @@ import Alea from "alea";
 export type Rng = () => number;
 
 /**
- * Create an independent random stream from the seed and a stream key.
+ * Hands out independent random streams for one seed.
  *
  * Every consumer asks for its own key (for example `"step", "height"`, or later
  * `"feature", "forest", "surface"`), so adding or removing one consumer never
  * shifts the numbers another one draws.
  */
-export function createRng(seed: string, ...key: Array<string | number>): Rng {
-  const prng = Alea(seed, ...key.map(String));
-  return () => prng();
+export class RandomStreams {
+  constructor(readonly seed: string) {}
+
+  stream(...key: Array<string | number>): Rng {
+    const prng = Alea(this.seed, ...key.map(String));
+    return () => prng();
+  }
 }
 
 /** Integer in [min, max). */

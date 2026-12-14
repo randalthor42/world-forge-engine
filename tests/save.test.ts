@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { openWorld } from "../src/engine/open";
-import { SAVE_FORMAT, SAVE_VERSION, SaveFileError, worldFromText, worldToSave, worldToText } from "../src/world/save";
-import { smallWorld } from "./helpers";
+import { WorldLoader } from "../src/engine/world-loader";
+import { SAVE_FORMAT, SAVE_VERSION, SaveFileError, SaveMigrations } from "../src/world/save";
+import { serializer, smallWorld } from "./helpers";
+
+const loader = new WorldLoader();
+const worldToText = (w: Parameters<typeof serializer.toText>[0]) => serializer.toText(w);
+const worldFromText = (text: string) => serializer.fromText(text);
+const openWorld = (text: string) => loader.load(text);
 
 function problemsOf(fn: () => unknown): string[] {
   try {
@@ -46,7 +51,7 @@ describe("save files", () => {
   });
 
   it("carry a format name and version", () => {
-    const save = worldToSave(world);
+    const save = serializer.toSave(world);
     expect(save.format).toBe(SAVE_FORMAT);
     expect(save.version).toBe(SAVE_VERSION);
   });
@@ -129,6 +134,21 @@ describe("save files", () => {
       [data.mesh.x[0], data.mesh.x[500]] = [data.mesh.x[500], data.mesh.x[0]];
       [data.mesh.y[0], data.mesh.y[500]] = [data.mesh.y[500], data.mesh.y[0]];
       expect(problemsOf(() => openWorld(JSON.stringify(data))).join()).toMatch(/do not match its position/);
+    });
+  });
+
+  describe("migrations", () => {
+    it("upgrade an old file one version at a time", () => {
+      const migrations = new SaveMigrations(3)
+        .register(1, (old) => ({ ...old, notes: [] }))
+        .register(2, (old) => ({ ...old, notes: [...(old.notes as string[]), "upgraded"] }));
+      expect(migrations.upgrade({ version: 1, seed: "x" })).toEqual({ version: 3, seed: "x", notes: ["upgraded"] });
+    });
+
+    it("report a missing upgrade and refuse duplicates", () => {
+      const migrations = new SaveMigrations(3).register(1, (old) => old);
+      expect(() => migrations.upgrade({ version: 1 })).toThrow(/no upgrade from format 2/);
+      expect(() => migrations.register(1, (old) => old)).toThrow(/already registered/);
     });
   });
 });

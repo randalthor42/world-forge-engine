@@ -5,9 +5,9 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { generateWorld, GenerationError } from "../src/engine/generate";
-import { worldToText } from "../src/world/save";
-import { defaultSettings, makeSeed } from "../src/world/settings";
+import { GenerationError, WorldGenerator } from "../src/engine/world-generator";
+import { WorldSerializer } from "../src/world/save";
+import { defaultSettings, SeedNamer } from "../src/world/settings";
 import { numberArg, readArgs } from "./cli-args";
 
 const USAGE = `Usage: npm run generate -- [--seed TEXT] [--cells N] [--sea-level X] [--roughness X] [--out FILE] [--quiet]`;
@@ -38,16 +38,16 @@ function main(): number {
     return 2;
   }
   /** The CLI is outside the engine, so it may pick a random seed when none is given. */
-  const seed = args.get("seed") ?? makeSeed(Math.random);
+  const seed = args.get("seed") ?? new SeedNamer(Math.random).next();
   const out = args.get("out") ?? `worlds/${seed.replace(/[^a-zA-Z0-9._-]+/g, "_")}.json`;
 
   try {
-    const result = generateWorld(seed, settings, {
+    const result = new WorldGenerator().generate(seed, settings, {
       onProgress: (e) => {
         if (!quiet && e.done) console.log(`  ${e.label.padEnd(10)} ${e.ms!.toFixed(1).padStart(8)} ms`);
       },
     });
-    const text = worldToText(result.world);
+    const text = new WorldSerializer().toText(result.world);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, text);
     if (!quiet) {

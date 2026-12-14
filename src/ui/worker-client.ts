@@ -1,6 +1,6 @@
 import type { ProgressEvent } from "../engine/pipeline";
 import type { WorldSettings } from "../world/types";
-import type { LoadedWorld, WorkerRequest, WorkerResponse } from "./protocol";
+import type { WorldPayload, WorkerRequest, WorkerResponse } from "./protocol";
 
 export class TaskError extends Error {
   constructor(readonly problems: string[]) {
@@ -18,7 +18,7 @@ type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K>
 
 interface Pending {
   id: number;
-  resolve: (value: LoadedWorld) => void;
+  resolve: (value: WorldPayload) => void;
   reject: (reason: Error) => void;
   onProgress: ((event: ProgressEvent) => void) | undefined;
 }
@@ -32,11 +32,11 @@ export class GenerationClient {
   private pending: Pending | null = null;
   private nextId = 1;
 
-  generate(seed: string, settings: WorldSettings, onProgress?: (event: ProgressEvent) => void): Promise<LoadedWorld> {
+  generate(seed: string, settings: WorldSettings, onProgress?: (event: ProgressEvent) => void): Promise<WorldPayload> {
     return this.run({ kind: "generate", seed, settings }, onProgress);
   }
 
-  open(text: string): Promise<LoadedWorld> {
+  open(text: string): Promise<WorldPayload> {
     return this.run({ kind: "open", text }, undefined);
   }
 
@@ -47,7 +47,7 @@ export class GenerationClient {
   private run(
     request: DistributiveOmit<WorkerRequest, "id">,
     onProgress?: (event: ProgressEvent) => void,
-  ): Promise<LoadedWorld> {
+  ): Promise<WorldPayload> {
     if (this.pending) {
       this.pending.reject(new CancelledError());
       this.pending = null;
@@ -56,7 +56,7 @@ export class GenerationClient {
     }
     const worker = this.ensureWorker();
     const id = this.nextId++;
-    return new Promise<LoadedWorld>((resolve, reject) => {
+    return new Promise<WorldPayload>((resolve, reject) => {
       this.pending = { id, resolve, reject, onProgress };
       worker.postMessage({ ...request, id } as WorkerRequest);
     });

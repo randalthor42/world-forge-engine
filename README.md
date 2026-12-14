@@ -72,7 +72,7 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 ```
 src/engine/    generation: random streams, noise, mesh, steps, pipeline (no browser code)
 src/world/     world model, settings and limits, save format (no browser code)
-src/render/    Three.js map renderer and colour palettes
+src/render/    Three.js map renderer, camera, map styles and overlays
 src/ui/        page wiring, panels, shortcuts, Web Worker
 scripts/       command-line generator and speed check
 tests/         Vitest tests

@@ -4,7 +4,7 @@
  *   npm run bench              (5 runs per size after a warm-up)
  *   npm run bench -- --runs 10
  */
-import { generateWorld } from "../src/engine/generate";
+import { WorldGenerator } from "../src/engine/world-generator";
 import { defaultSettings } from "../src/world/settings";
 import { numberArg, readArgs } from "./cli-args";
 
@@ -18,14 +18,15 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
+const generator = new WorldGenerator();
 console.log(`Node ${process.version}, ${runs} timed run(s) per size, times in ms (median / best)\n`);
 for (const cells of sizes) {
   const settings = { ...defaultSettings(), cells };
-  generateWorld("bench-warmup", settings);
+  generator.generate("bench-warmup", settings);
   const perStep = new Map<string, number[]>();
   const totals: number[] = [];
   for (let r = 0; r < runs; r++) {
-    const result = generateWorld(`bench-${r}`, settings);
+    const result = generator.generate(`bench-${r}`, settings);
     totals.push(result.totalMs);
     for (const t of result.timings) perStep.set(t.label, [...(perStep.get(t.label) ?? []), t.ms]);
   }

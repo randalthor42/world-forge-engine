@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { defaultSettings, makeSeed, SETTINGS, validateSeed, validateSettings } from "../src/world/settings";
-import { createRng } from "../src/engine/random";
+import { defaultSettings, SeedNamer, SETTINGS, WorldInputValidator } from "../src/world/settings";
+import { RandomStreams } from "../src/engine/random";
+
+const validator = new WorldInputValidator();
+const validateSettings = (input: unknown) => validator.settings(input);
+const validateSeed = (input: unknown) => validator.seed(input);
 
 describe("settings", () => {
   it("accepts the defaults, which sit inside their limits", () => {
@@ -44,9 +48,9 @@ describe("settings", () => {
     expect(validateSeed(42).ok).toBe(false);
   });
 
-  it("makes valid, repeatable seeds from a random source", () => {
-    const seed = makeSeed(createRng("names"));
-    expect(seed).toBe(makeSeed(createRng("names")));
+  it("makes valid, repeatable seed names from a random source", () => {
+    const seed = new SeedNamer(new RandomStreams("names").stream()).next();
+    expect(seed).toBe(new SeedNamer(new RandomStreams("names").stream()).next());
     expect(validateSeed(seed).ok).toBe(true);
   });
 });

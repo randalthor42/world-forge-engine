@@ -1,31 +1,43 @@
-import { validateSeed, validateSettings } from "../world/settings";
+import { WorldInputValidator } from "../world/settings";
 import type { WorldSettings } from "../world/types";
 
-const KEY = "world-forge:last";
+/** The part of the browser's Storage this app uses, so tests can pass an in-memory one. */
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
 
 export interface Remembered {
   seed: string;
   settings: WorldSettings;
 }
 
-/** The last seed and settings, or null if nothing valid is stored. */
-export function loadRemembered(storage: Storage = localStorage): Remembered | null {
-  try {
-    const raw = storage.getItem(KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw) as { seed?: unknown; settings?: unknown };
-    const seed = validateSeed(data.seed);
-    const settings = validateSettings(data.settings);
-    return seed.ok && settings.ok ? { seed: seed.value, settings: settings.value } : null;
-  } catch {
-    return null;
-  }
-}
+/** Remembers the last seed and settings between visits. Anything invalid in storage is ignored. */
+export class SettingsMemory {
+  private static readonly KEY = "world-forge:last";
 
-export function saveRemembered(value: Remembered, storage: Storage = localStorage): void {
-  try {
-    storage.setItem(KEY, JSON.stringify(value));
-  } catch {
-    /** Storage can be full or disabled; remembering is a convenience, not a requirement. */
+  constructor(
+    private readonly store: KeyValueStore,
+    private readonly validator = new WorldInputValidator(),
+  ) {}
+
+  load(): Remembered | null {
+    try {
+      const raw = this.store.getItem(SettingsMemory.KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw) as { seed?: unknown; settings?: unknown };
+      const checked = this.validator.check(data.seed, data.settings);
+      return checked.ok ? checked.value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  save(value: Remembered): void {
+    try {
+      this.store.setItem(SettingsMemory.KEY, JSON.stringify(value));
+    } catch {
+      /** Storage can be full or disabled; remembering is a convenience, not a requirement. */
+    }
   }
 }

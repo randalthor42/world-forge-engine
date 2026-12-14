@@ -7,7 +7,7 @@ import type { World, WorldSettings } from "../world/types";
 export type WorkerRequest =
   { id: number; kind: "generate"; seed: string; settings: WorldSettings } | { id: number; kind: "open"; text: string };
 
-export interface LoadedWorld {
+export interface WorldPayload {
   world: World;
   polygons: CellPolygons;
   buffers: CellBuffers;
@@ -17,5 +17,5 @@ export interface LoadedWorld {
 
 export type WorkerResponse =
   | { id: number; kind: "progress"; event: ProgressEvent }
-  | ({ id: number; kind: "done" } & LoadedWorld)
+  | ({ id: number; kind: "done" } & WorldPayload)
   | { id: number; kind: "error"; problems: string[] };

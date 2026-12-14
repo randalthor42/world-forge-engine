@@ -1,25 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { generateWorld, GENERATION_STEPS, GenerationError } from "../src/engine/generate";
-import { worldToText } from "../src/world/save";
+import { defaultSteps, GenerationError, WorldGenerator } from "../src/engine/world-generator";
+import type { GenerationStep, StepContext } from "../src/engine/pipeline";
 import { defaultSettings } from "../src/world/settings";
 import { POSITION_DECIMALS, roundTo, VALUE_DECIMALS } from "../src/engine/precision";
-import { smallWorld } from "./helpers";
+import { asText, generator, smallWorld } from "./helpers";
 
 describe("generation", () => {
   it("gives the same world for the same seed and settings", () => {
     const a = smallWorld("same-seed");
     const b = smallWorld("same-seed");
-    expect(worldToText(a.world)).toBe(worldToText(b.world));
+    expect(asText(a.world)).toBe(asText(b.world));
     expect(Array.from(a.polygons.vertices)).toEqual(Array.from(b.polygons.vertices));
   });
 
   it("gives the same world at the default size too", () => {
     const settings = defaultSettings();
-    expect(worldToText(generateWorld("big", settings).world)).toBe(worldToText(generateWorld("big", settings).world));
+    expect(asText(generator.generate("big", settings).world)).toBe(asText(generator.generate("big", settings).world));
   });
 
   it("gives a different world for a different seed", () => {
-    expect(worldToText(smallWorld("seed-one").world)).not.toBe(worldToText(smallWorld("seed-two").world));
+    expect(asText(smallWorld("seed-one").world)).not.toBe(asText(smallWorld("seed-two").world));
   });
 
   it("keeps steps independent: sea level does not move points or heights", () => {
@@ -80,14 +80,14 @@ describe("generation", () => {
   it("runs the steps in order and reports each one", () => {
     const events: string[] = [];
     const result = smallWorld("progress");
-    generateWorld(
+    generator.generate(
       "progress",
       { ...defaultSettings(), cells: 1_000 },
       {
         onProgress: (e) => events.push(`${e.stepId}:${e.done ? "done" : "start"}`),
       },
     );
-    const ids = GENERATION_STEPS.map((s) => s.id);
+    const ids = generator.steps.map((s) => s.id);
     expect(ids).toEqual(["points", "cells", "height", "moisture"]);
     expect(events).toEqual(ids.flatMap((id) => [`${id}:start`, `${id}:done`]));
     expect(result.timings.map((t) => t.id)).toEqual(ids);
@@ -95,9 +95,9 @@ describe("generation", () => {
   });
 
   it("rejects bad settings and seeds with a message", () => {
-    expect(() => generateWorld("ok", { ...defaultSettings(), cells: 60_000 })).toThrow(GenerationError);
+    expect(() => generator.generate("ok", { ...defaultSettings(), cells: 60_000 })).toThrow(GenerationError);
     try {
-      generateWorld("   ", { cells: 500, seaLevel: 0.9, roughness: -1 });
+      generator.generate("   ", { cells: 500, seaLevel: 0.9, roughness: -1 });
       expect.unreachable();
     } catch (err) {
       const problems = (err as GenerationError).problems;
@@ -106,5 +106,30 @@ describe("generation", () => {
       expect(problems.some((p) => p.includes("Sea level"))).toBe(true);
       expect(problems.some((p) => p.includes("Roughness"))).toBe(true);
     }
+  });
+
+  it("takes extra steps without changing what the earlier steps made", () => {
+    /** A stand-in for a later feature rule: tags high land, drawing from its own random stream. */
+    class TagPeaksStep implements GenerationStep {
+      readonly id = "tag-peaks";
+      readonly label = "Tag peaks";
+      run({ state, rng }: StepContext): void {
+        for (const cell of state.surface ?? []) if (cell.height > 0.9 && rng() < 2) cell.tags.add("peak");
+      }
+    }
+    const extended = new WorldGenerator({ steps: [...defaultSteps(), new TagPeaksStep()] });
+    const plain = smallWorld("extend").world;
+    const tagged = extended.generate("extend", { ...plain.settings }).world;
+    expect(tagged.layers.surface.map((c) => c.height)).toEqual(plain.layers.surface.map((c) => c.height));
+    expect(tagged.layers.surface.map((c) => c.moisture)).toEqual(plain.layers.surface.map((c) => c.moisture));
+    const peaks = tagged.layers.surface.filter((c) => c.tags.has("peak"));
+    expect(peaks.length).toBeGreaterThan(0);
+    expect(peaks.every((c) => c.height > 0.9)).toBe(true);
+  });
+
+  it("refuses two steps with the same id", () => {
+    expect(() => new WorldGenerator({ steps: [...defaultSteps(), ...defaultSteps()] })).toThrow(
+      /share the id "points"/,
+    );
   });
 });
