@@ -1,5 +1,6 @@
 import type { LayerCell } from "../world/types";
 import { ColourRamp, cssGradient, hexToRgb, mixRgb, type Rgb } from "./colour";
+import { FantasyStyle } from "./fantasy-style";
 
 export interface LegendEntry {
   title: string;
@@ -14,6 +15,18 @@ export interface StyleContext {
   seaLevel: number;
 }
 
+/** Decorations a style can switch on. Each one is an overlay layer with the same id. */
+export type DecorationId = "coastline" | "frame" | "compass" | "paper";
+
+/** How a style is drawn beyond the colour of each cell. All parts are optional. */
+export interface StyleLook {
+  /** Blend colours across shared cell corners (land with land, water with water) for soft gradients. */
+  smooth?: boolean;
+  /** Strength of light from the north-west on land, 0 for none. */
+  hillShade?: number;
+  decorations?: readonly DecorationId[];
+}
+
 /**
  * How the map is coloured. Each style is one class; the renderer only knows
  * this interface, so a new look is a new class registered in StyleRegistry.
@@ -23,6 +36,8 @@ export interface MapStyle {
   readonly label: string;
   /** Keyboard key that switches to this style. */
   readonly key: string;
+  /** Extra drawing options; plain flat cells when missing. */
+  readonly look?: StyleLook;
   cellColour(cell: LayerCell, ctx: StyleContext): Rgb;
   legend(ctx: StyleContext): LegendEntry;
 }
@@ -31,7 +46,7 @@ export interface MapStyle {
 export class TerrainStyle implements MapStyle {
   readonly id = "terrain";
   readonly label = "Terrain";
-  readonly key = "1";
+  readonly key = "2";
   private readonly deep = "#1d3a5a";
   private readonly shallow = "#4d81ad";
   private readonly land = new ColourRamp([
@@ -73,7 +88,7 @@ export class TerrainStyle implements MapStyle {
 export class HeightStyle implements MapStyle {
   readonly id = "height";
   readonly label = "Height";
-  readonly key = "2";
+  readonly key = "3";
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#000000" },
     { at: 1, colour: "#ffffff" },
@@ -101,7 +116,7 @@ export class HeightStyle implements MapStyle {
 export class MoistureStyle implements MapStyle {
   readonly id = "moisture";
   readonly label = "Moisture";
-  readonly key = "3";
+  readonly key = "4";
   private readonly ramp = new ColourRamp([
     { at: 0, colour: "#e9d9a6" },
     { at: 0.5, colour: "#7fb487" },
@@ -139,8 +154,9 @@ export class StyleRegistry {
     }
   }
 
+  /** The styles of the base app. Fantasy comes first, so it is the default. */
   static standard(): StyleRegistry {
-    return new StyleRegistry([new TerrainStyle(), new HeightStyle(), new MoistureStyle()]);
+    return new StyleRegistry([new FantasyStyle(), new TerrainStyle(), new HeightStyle(), new MoistureStyle()]);
   }
 
   get default(): MapStyle {

@@ -37,14 +37,14 @@ worker boundary and goes into JSON, and class instances lose their methods on bo
 Behaviour lives in classes, each with one job, that depend on small interfaces and get their
 collaborators through the constructor.
 
-| Area                 | Classes                                                                                                                                                                                                              | Swappable through           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| Generation           | `WorldGenerator`, `GenerationPipeline`, `PointsStep`, `CellsStep`, `HeightStep`, `MoistureStep`                                                                                                                      | `GenerationStep`, `Clock`   |
-| Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                  | `MeshBuilder`               |
-| Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                    | `Noise2D`                   |
-| Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                     | constructor arguments       |
-| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `StyleRegistry`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
-| Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                             | `AppParts`, `KeyValueStore` |
+| Area                 | Classes                                                                                                                                                                                                                                                                                                                                                  | Swappable through           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| Generation           | `WorldGenerator`, `GenerationPipeline`, `PointsStep`, `CellsStep`, `HeightStep`, `MoistureStep`                                                                                                                                                                                                                                                          | `GenerationStep`, `Clock`   |
+| Geometry             | `VoronoiMeshBuilder`, `MeshTopology`, `SpatialGrid`                                                                                                                                                                                                                                                                                                      | `MeshBuilder`               |
+| Randomness and noise | `RandomStreams`, `SimplexNoise`, `FractalNoise` (wraps any noise)                                                                                                                                                                                                                                                                                        | `Noise2D`                   |
+| Input and files      | `WorldInputValidator`, `IssueFormatter`, `SeedNamer`, `WorldSerializer`, `SaveMigrations`, `SaveConsistencyCheck`, `WorldLoader`                                                                                                                                                                                                                         | constructor arguments       |
+| Drawing              | `MapRenderer` (facade), `MapCamera`, `CellSurface`, `CellHighlight`, `CellPicker`, `PointerController`, `OverlayCanvas`, `LabelLayer`, `CoastlineLayer`, `FrameLayer`, `CompassLayer`, `PaperLayer`, `StyleRegistry`, `FantasyStyle`, `TerrainStyle`, `HeightStyle`, `MoistureStyle`, `CellColourer`, `BoundaryTracer`, `CoastlineBuilder`, `ColourRamp` | `MapStyle`, `OverlayLayer`  |
+| Page                 | `App`, `SettingsForm`, `CellPanel`, `LegendView`, `ProgressView`, `ErrorBanner`, `ShortcutManager`, `SettingsMemory`, `FileDownloader`, `GenerationClient`, `WorkerHost`                                                                                                                                                                                 | `AppParts`, `KeyValueStore` |
 
 How the SOLID principles show up:
 
@@ -135,11 +135,27 @@ are generated, so the world in memory and the world in a save file are identical
 ## Viewing
 
 The renderer draws each cell as a triangle fan with vertex colours, plus border lines, in an
-orthographic Three.js scene. The flat arrays for this (`src/render/buffers.ts`, no Three.js inside)
-are built in the worker and transferred, not copied; a border shared by two cells is drawn once. It only renders when something changes. Hover and click use a
-uniform grid over cell centres (`SpatialGrid`); since cells are Voronoi regions, the nearest
-centre is the containing cell. Labels are drawn on a 2D canvas above the map from
-`world.features`, so they appear once features exist. PNG export combines both canvases.
+orthographic Three.js scene. It only renders when something changes. Hover and click use a uniform
+grid over cell centres (`SpatialGrid`); since cells are Voronoi regions, the nearest centre is the
+containing cell.
+
+The worker builds the drawing data and transfers it, not copies it: the flat vertex arrays
+(`buildCellBuffers`, with a border shared by two cells drawn once and an id for every shared corner)
+and the traced coastline (`CoastlineBuilder`). Neither contains Three.js, so both are tested in Node.
+
+**Styles.** A `MapStyle` gives each cell a colour and a legend, and may ask for more through its
+`look`: `smooth` blends colours at shared corners (land with land, water with water, so coasts stay
+crisp), `hillShade` lights the land from the north-west using a least-squares slope over each cell's
+neighbours, and `decorations` switches on overlay layers. `CellColourer` turns a style into vertex
+colours. The Fantasy style uses all of it; Terrain, Height and Moisture are flat colours for checking data.
+
+**Overlays.** Two 2D canvases sit above the WebGL canvas. The first holds `PaperLayer` (seeded paper
+grain and a darker rim) and is blended with `multiply`, so it tints the map like ink on paper. The
+second holds `CoastlineLayer` (smoothed coast with a soft halo and three depth rings), `FrameLayer`,
+`CompassLayer` and `LabelLayer`, which draws `world.features` names once features exist. The
+coastline comes from `BoundaryTracer`, which joins the edges between land and water cells and smooths
+them (edge midpoints, then corner cutting) for drawing only: cell data never changes. PNG export
+stacks the three canvases the same way, paper included.
 
 ## Workers and files
 
@@ -153,6 +169,6 @@ cell outlines from the saved positions and refuses files whose neighbours no lon
 ## Performance
 
 `npm run bench` on a typical laptop core: about 20 ms for 10,000 cells and about 100 ms for
-50,000, most of it in triangulation. In the app, building draw buffers adds about 30 ms (10,000)
-to 150 ms (50,000) in the worker. The page itself pauses once, for about 75 ms at 50,000 cells,
-while the browser copies the world's cell objects out of the worker.
+50,000, most of it in triangulation. In the app, building the drawing data (buffers and coastline) adds
+about 30 ms (10,000) to 200 ms (50,000) in the worker. The page itself pauses once, for about
+85 ms at 50,000 cells, while the browser copies the world out of the worker and colours the cells.

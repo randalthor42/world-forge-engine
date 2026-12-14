@@ -248,6 +248,7 @@ kbd {
   inset: 0;
 }
 .map-canvas,
+.map-paper,
 .map-labels {
   position: absolute;
   inset: 0;
@@ -262,8 +263,12 @@ kbd {
 .map-canvas.dragging {
   cursor: grabbing;
 }
+.map-paper,
 .map-labels {
   pointer-events: none;
+}
+.map-paper {
+  mix-blend-mode: multiply;
 }
 
 .busy {

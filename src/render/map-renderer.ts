@@ -2,11 +2,13 @@ import * as THREE from "three";
 import type { CellPolygons } from "../engine/mesh";
 import type { Layer, World } from "../world/types";
 import { buildCellBuffers, type CellBuffers } from "./buffers";
+import type { Coastlines } from "./coastline-builder";
 import { CellHighlight } from "./cell-highlight";
 import { CellPicker } from "./cell-picker";
 import { CellSurface } from "./cell-surface";
 import { MapCamera } from "./map-camera";
-import type { MapStyle } from "./map-style";
+import type { DecorationId, MapStyle } from "./map-style";
+import { CompassLayer, CoastlineLayer, FrameLayer, PaperLayer } from "./decorations";
 import { LabelLayer, OverlayCanvas } from "./overlay";
 import { PointerController } from "./pointer-controller";
 
@@ -17,6 +19,7 @@ export interface MapRendererOptions {
 }
 
 const BACKGROUND = 0x0e1620;
+const DECORATIONS: readonly DecorationId[] = ["paper", "coastline", "frame", "compass"];
 
 /**
  * Shows one layer of a world as a flat top-down map.
@@ -37,7 +40,14 @@ export class MapRenderer {
   private readonly sceneCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
   private readonly surface: CellSurface;
   private readonly highlight: CellHighlight;
-  private readonly overlay = new OverlayCanvas("map-labels").add(new LabelLayer());
+  /** Paper grain on its own canvas, blended with "multiply" so it tints the map below. */
+  private readonly paper = new OverlayCanvas("map-paper").add(new PaperLayer());
+  /** Ink drawn above the map: coastline, frame, compass, then labels on top. */
+  private readonly overlay = new OverlayCanvas("map-labels")
+    .add(new CoastlineLayer())
+    .add(new FrameLayer())
+    .add(new CompassLayer())
+    .add(new LabelLayer());
   private readonly resizeObserver: ResizeObserver;
 
   private world: World | null = null;
@@ -64,7 +74,7 @@ export class MapRenderer {
     this.renderer.setClearColor(BACKGROUND);
     this.canvas = this.renderer.domElement;
     this.canvas.className = "map-canvas";
-    container.append(this.canvas, this.overlay.canvas);
+    container.append(this.canvas, this.paper.canvas, this.overlay.canvas);
 
     this.surface = new CellSurface(this.scene);
     this.highlight = new CellHighlight(this.scene);
@@ -89,15 +99,18 @@ export class MapRenderer {
   }
 
   /**
-   * Show a world. Pass `buffers` when they were already built (for example in the worker);
-   * otherwise they are built here.
+   * Show a world. Pass `buffers` and `coastlines` when they were already built (for example in the
+   * worker); otherwise they are built here.
    */
-  setWorld(world: World, polygons: CellPolygons, buffers?: CellBuffers): void {
+  setWorld(world: World, polygons: CellPolygons, buffers?: CellBuffers, coastlines?: Coastlines): void {
     this.world = world;
     this.picker = new CellPicker(world);
     this.selected = null;
     this.surface.load(buffers ?? buildCellBuffers(world.mesh, polygons));
     this.highlight.setPolygons(polygons);
+    const data = coastlines ? { world, polygons, coastlines } : { world, polygons };
+    this.paper.prepare(data);
+    this.overlay.prepare(data);
     this.repaint();
     this.fit();
   }
@@ -109,6 +122,11 @@ export class MapRenderer {
 
   setStyle(style: MapStyle): void {
     this.style = style;
+    const wanted = new Set<DecorationId>(style.look?.decorations ?? []);
+    for (const id of DECORATIONS) {
+      const layer = this.paper.find(id) ?? this.overlay.find(id);
+      if (layer) layer.visible = wanted.has(id);
+    }
     this.repaint();
   }
 
@@ -159,6 +177,9 @@ export class MapRenderer {
     const ctx = out.getContext("2d");
     if (!ctx) throw new Error("Could not create an image to export");
     ctx.drawImage(this.canvas, 0, 0);
+    ctx.globalCompositeOperation = "multiply";
+    ctx.drawImage(this.paper.canvas, 0, 0, out.width, out.height);
+    ctx.globalCompositeOperation = "source-over";
     ctx.drawImage(this.overlay.canvas, 0, 0, out.width, out.height);
     return new Promise((resolve, reject) =>
       out.toBlob(
@@ -174,6 +195,7 @@ export class MapRenderer {
     this.surface.dispose();
     this.renderer.dispose();
     this.canvas.remove();
+    this.paper.canvas.remove();
     this.overlay.canvas.remove();
   }
 
@@ -187,6 +209,7 @@ export class MapRenderer {
     const width = Math.max(1, Math.floor(rect.width));
     const height = Math.max(1, Math.floor(rect.height));
     this.renderer.setSize(width, height, false);
+    this.paper.resize(width, height, this.renderer.getPixelRatio());
     this.overlay.resize(width, height, this.renderer.getPixelRatio());
     this.camera.setViewport(width, height);
     this.viewChanged();
@@ -212,6 +235,8 @@ export class MapRenderer {
 
   private renderNow(): void {
     this.renderer.render(this.scene, this.sceneCamera);
-    this.overlay.draw(this.world ? { world: this.world, layer: this.layer, camera: this.camera } : null);
+    const frame = this.world ? { world: this.world, layer: this.layer, camera: this.camera } : null;
+    this.paper.draw(frame);
+    this.overlay.draw(frame);
   }
 }

@@ -1,5 +1,15 @@
+import type { CellPolygons } from "../engine/mesh";
+import type { Coastlines } from "./coastline-builder";
 import type { Layer, World } from "../world/types";
 import type { MapCamera } from "./map-camera";
+
+/** A world and the drawing data made from it, possibly in the worker. */
+export interface WorldDrawData {
+  world: World;
+  polygons: CellPolygons;
+  /** Present when already built elsewhere; layers build their own otherwise. */
+  coastlines?: Coastlines;
+}
 
 /** What an overlay layer needs to draw one frame. */
 export interface OverlayFrame {
@@ -16,6 +26,8 @@ export interface OverlayFrame {
 export interface OverlayLayer {
   readonly id: string;
   visible: boolean;
+  /** Work out anything that depends only on the world, once per world rather than once per frame. */
+  prepare?(data: WorldDrawData): void;
   draw(ctx: CanvasRenderingContext2D, frame: OverlayFrame): void;
 }
 
@@ -37,6 +49,10 @@ export class OverlayCanvas {
 
   find(id: string): OverlayLayer | undefined {
     return this.layers.find((l) => l.id === id);
+  }
+
+  prepare(data: WorldDrawData): void {
+    for (const layer of this.layers) layer.prepare?.(data);
   }
 
   resize(width: number, height: number, ratio: number): void {

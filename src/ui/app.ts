@@ -78,6 +78,8 @@ export class App {
     this.seedInput.value = remembered?.seed ?? parts.seeds.next();
     this.settingsForm.setAll(remembered?.settings ?? defaultSettings());
     this.setStyle(this.style);
+    this.renderer.setBordersVisible(this.bordersBox.checked);
+    this.renderer.setLabelsVisible(this.labelsBox.checked);
   }
 
   start(): void {
@@ -149,7 +151,7 @@ export class App {
 
   private useWorld(result: WorldPayload, detail: string): void {
     this.world = result.world;
-    this.renderer.setWorld(result.world, result.polygons, result.buffers);
+    this.renderer.setWorld(result.world, result.polygons, result.buffers, result.coastlines);
     this.renderer.setLayer(this.layer);
     this.progress.finish(result.timings, result.totalMs, detail);
     this.setBusy(false);

@@ -1,5 +1,6 @@
 import type { CellPolygons } from "../engine/mesh";
 import type { CellBuffers } from "../render/buffers";
+import type { Coastlines } from "../render/coastline-builder";
 import type { ProgressEvent, StepTiming } from "../engine/pipeline";
 import type { World, WorldSettings } from "../world/types";
 
@@ -11,6 +12,7 @@ export interface WorldPayload {
   world: World;
   polygons: CellPolygons;
   buffers: CellBuffers;
+  coastlines: Coastlines;
   timings: StepTiming[];
   totalMs: number;
 }

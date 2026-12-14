@@ -1,0 +1,232 @@
+import { RandomStreams } from "../engine/random";
+import type { TracedLine } from "./boundary-tracer";
+import { CoastlineBuilder, type Coastlines } from "./coastline-builder";
+import type { MapCamera } from "./map-camera";
+import type { OverlayFrame, OverlayLayer, WorldDrawData } from "./overlay";
+
+const INK = "rgba(58, 44, 30, 0.9)";
+
+/** Move the canvas into map units: after this, drawing at (x, y) lands on map point (x, y). */
+function toMapSpace(ctx: CanvasRenderingContext2D, camera: MapCamera): void {
+  const origin = camera.toScreen(0, 0);
+  ctx.translate(origin.x, origin.y);
+  ctx.scale(camera.pixelsPerUnit, camera.pixelsPerUnit);
+}
+
+function toPath(lines: readonly TracedLine[]): Path2D {
+  const path = new Path2D();
+  for (const line of lines) {
+    const p = line.points;
+    if (p.length < 4) continue;
+    path.moveTo(p[0]!, p[1]!);
+    for (let i = 2; i < p.length; i += 2) path.lineTo(p[i]!, p[i + 1]!);
+    if (line.closed) path.closePath();
+  }
+  return path;
+}
+
+/**
+ * An inked, smoothed coastline with a soft halo and a few depth rings in the
+ * sea, like the hatched coasts of old maps. Lines are traced once per world and
+ * smoothed for drawing only; the cells are never changed.
+ */
+export class CoastlineLayer implements OverlayLayer {
+  readonly id = "coastline";
+  visible = false;
+  private lines: Coastlines = { coast: [], rings: [] };
+  private paths: { coast: Path2D; rings: Path2D[] } | null = null;
+
+  constructor(private readonly builder: CoastlineBuilder = new CoastlineBuilder()) {}
+
+  prepare({ world, polygons, coastlines }: WorldDrawData): void {
+    this.lines = coastlines ?? this.builder.build(world, polygons);
+    this.paths = null;
+  }
+
+  draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
+    this.paths ??= { coast: toPath(this.lines.coast), rings: this.lines.rings.map(toPath) };
+    const px = 1 / camera.pixelsPerUnit;
+    toMapSpace(ctx, camera);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    this.paths.rings.forEach((ring, i) => {
+      ctx.strokeStyle = `rgba(48, 82, 100, ${0.32 - i * 0.08})`;
+      ctx.lineWidth = 0.9 * px;
+      ctx.stroke(ring);
+    });
+    ctx.strokeStyle = "rgba(48, 82, 100, 0.2)";
+    ctx.lineWidth = 7 * px;
+    ctx.stroke(this.paths.coast);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.7 * px;
+    ctx.stroke(this.paths.coast);
+  }
+}
+
+/** A double ruled border round the map with alternating light and dark marks, as on printed maps. */
+export class FrameLayer implements OverlayLayer {
+  readonly id = "frame";
+  visible = false;
+
+  /** @param markEvery Map units between the alternating marks. */
+  constructor(private readonly markEvery = 50) {}
+
+  draw(ctx: CanvasRenderingContext2D, { world, camera }: OverlayFrame): void {
+    const a = camera.toScreen(0, 0);
+    const b = camera.toScreen(world.width, world.height);
+    const band = 6;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = INK;
+    const marks = (from: number, to: number, units: number, place: (s: number, e: number) => void) => {
+      const count = Math.ceil(units / this.markEvery);
+      for (let i = 0; i < count; i += 2) {
+        const s = from + ((to - from) * i) / count;
+        const e = from + ((to - from) * Math.min(count, i + 1)) / count;
+        place(s, e);
+      }
+    };
+    marks(a.x, b.x, world.width, (s, e) => {
+      ctx.fillRect(s, a.y - band, e - s, band);
+      ctx.fillRect(s, b.y, e - s, band);
+    });
+    marks(a.y, b.y, world.height, (s, e) => {
+      ctx.fillRect(a.x - band, s, band, e - s);
+      ctx.fillRect(b.x, s, band, e - s);
+    });
+    ctx.strokeRect(a.x - band, a.y - band, b.x - a.x + 2 * band, b.y - a.y + 2 * band);
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(a.x - band - 4, a.y - band - 4, b.x - a.x + 2 * band + 8, b.y - a.y + 2 * band + 8);
+  }
+}
+
+/** An eight-pointed compass rose in the lower right of the view. */
+export class CompassLayer implements OverlayLayer {
+  readonly id = "compass";
+  visible = false;
+
+  constructor(private readonly radius = 42) {}
+
+  draw(ctx: CanvasRenderingContext2D, { camera }: OverlayFrame): void {
+    const r = this.radius;
+    const cx = camera.viewportWidth - r - 28;
+    const cy = camera.viewportHeight - r - 64;
+    ctx.translate(cx, cy);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = "rgba(244, 236, 214, 0.85)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+    ctx.stroke();
+    this.star(ctx, r * 0.62, r * 0.12, Math.PI / 4);
+    this.star(ctx, r, r * 0.16, 0);
+    ctx.fillStyle = INK;
+    ctx.font = "600 13px Georgia, 'Times New Roman', serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("N", 0, -r - 2);
+  }
+
+  /** Four points, each split into a dark and a light half. */
+  private star(ctx: CanvasRenderingContext2D, length: number, width: number, turn: number): void {
+    for (let k = 0; k < 4; k++) {
+      const angle = turn + (k * Math.PI) / 2 - Math.PI / 2;
+      const tip = { x: Math.cos(angle) * length, y: Math.sin(angle) * length };
+      const side = { x: Math.cos(angle + Math.PI / 2) * width, y: Math.sin(angle + Math.PI / 2) * width };
+      for (const [sign, fill] of [
+        [1, INK],
+        [-1, "rgba(250, 245, 230, 0.95)"],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(tip.x, tip.y);
+        ctx.lineTo(side.x * sign, side.y * sign);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+/**
+ * Paper grain and a darker rim over the map. Meant for a canvas blended with
+ * "multiply", so it tints what is below it like ink soaking into paper. The
+ * grain is made from a fixed seed, so every map and export looks the same.
+ */
+export class PaperLayer implements OverlayLayer {
+  readonly id = "paper";
+  visible = false;
+  private pattern: CanvasPattern | null = null;
+
+  draw(ctx: CanvasRenderingContext2D, { world, camera }: OverlayFrame): void {
+    this.pattern ??= PaperLayer.grain(ctx);
+    const a = camera.toScreen(0, 0);
+    const b = camera.toScreen(world.width, world.height);
+    if (this.pattern) {
+      const s = Math.max(0.5, Math.min(2, camera.pixelsPerUnit));
+      this.pattern.setTransform(new DOMMatrix().translate(a.x, a.y).scale(s, s));
+      ctx.fillStyle = this.pattern;
+      ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    const cx = (a.x + b.x) / 2;
+    const cy = (a.y + b.y) / 2;
+    const rim = ctx.createRadialGradient(
+      cx,
+      cy,
+      Math.min(b.x - a.x, b.y - a.y) * 0.35,
+      cx,
+      cy,
+      Math.hypot(b.x - a.x, b.y - a.y) * 0.55,
+    );
+    rim.addColorStop(0, "rgba(255, 255, 255, 0)");
+    rim.addColorStop(1, "rgba(150, 112, 66, 0.45)");
+    ctx.fillStyle = rim;
+    ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+  }
+
+  /** A tile of warm, blotchy paper: soft stains plus fine grain, all near white so "multiply" only darkens a little. */
+  private static grain(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+    const size = 256;
+    const tile = document.createElement("canvas");
+    tile.width = size;
+    tile.height = size;
+    const t = tile.getContext("2d");
+    if (!t) return null;
+    const rng = new RandomStreams("paper").stream("grain");
+    t.fillStyle = "rgb(250, 244, 230)";
+    t.fillRect(0, 0, size, size);
+    for (let i = 0; i < 40; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const r = 20 + rng() * 60;
+      const stain = t.createRadialGradient(x, y, 0, x, y, r);
+      stain.addColorStop(0, `rgba(196, 160, 110, ${0.03 + rng() * 0.05})`);
+      stain.addColorStop(1, "rgba(196, 160, 110, 0)");
+      t.fillStyle = stain;
+      for (const dx of [-size, 0, size]) {
+        for (const dy of [-size, 0, size]) {
+          t.save();
+          t.translate(dx, dy);
+          t.fillRect(x - r, y - r, 2 * r, 2 * r);
+          t.restore();
+        }
+      }
+    }
+    const image = t.getImageData(0, 0, size, size);
+    for (let p = 0; p < image.data.length; p += 4) {
+      const g = (rng() - 0.5) * 14;
+      image.data[p] = Math.max(0, Math.min(255, image.data[p]! + g));
+      image.data[p + 1] = Math.max(0, Math.min(255, image.data[p + 1]! + g));
+      image.data[p + 2] = Math.max(0, Math.min(255, image.data[p + 2]! + g * 0.8));
+    }
+    t.putImageData(image, 0, 0);
+    return ctx.createPattern(tile, "repeat");
+  }
+}

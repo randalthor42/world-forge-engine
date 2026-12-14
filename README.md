@@ -8,6 +8,7 @@ files (forests, rivers, cities, ...) build on top of it later.
 
 - **Repeatable:** the same seed, settings and code give the same world.
 - **Offline:** no CDN links, online data or external services. Software WebGL is enough; no GPU needed.
+- **Drawn by code:** every colour, line, texture and the compass are made by the app itself.
 - **Engine without a browser:** generation runs in Node, in a Web Worker, or in tests.
 
 ## Quick start
@@ -49,7 +50,9 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 - **Seed:** type any text and press Enter or **New map**. **Random** picks a new seed.
 - **Settings:** map size (1,000 to 50,000 cells), sea level (0.2 to 0.7) and roughness (0 to 1),
   each with a reset button. Values outside the limits are refused with a message.
-- **View:** terrain, height or moisture colours, plus cell borders and labels.
+- **View:** the Fantasy style (the default: blended colours, hill shading, an inked coastline with depth
+  rings, paper grain, a frame and a compass), or plain Terrain, Height and Moisture colours for
+  checking the data. Cell borders (off by default) and labels can be switched on and off.
 - **Map:** drag to pan, scroll to zoom toward the cursor, hover to inspect, click to select.
 - **File:** save the world as JSON, open a saved world, or export the current view as PNG.
 - The last seed and settings are remembered in the browser.
@@ -59,7 +62,7 @@ the same messages as in the app. The file can be opened in the app with **Openâ€
 | `N`                 | New map with the current seed and settings |
 | `R`                 | Random seed and new map                    |
 | `F`                 | Fit map to screen                          |
-| `1` `2` `3`         | Terrain, height, moisture colours          |
+| `1` `2` `3` `4`     | Fantasy, terrain, height, moisture styles  |
 | `B` / `L`           | Cell borders / labels on or off            |
 | `+` / `-`           | Zoom in / out                              |
 | `E`                 | Export PNG                                 |

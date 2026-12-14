@@ -63,7 +63,7 @@ describe("worker host", () => {
     ]);
     const done = replies.at(-1)!;
     expect(done.message.kind).toBe("done");
-    expect(done.transfer).toHaveLength(6);
+    expect(done.transfer).toHaveLength(7);
     if (done.message.kind === "done") {
       expect(asText(done.message.world)).toBe(asText(smallWorld("host", { cells: 1_000 }).world));
       expect(done.message.timings.map((t) => t.id)).toEqual(["points", "cells", "height", "moisture", "buffers"]);

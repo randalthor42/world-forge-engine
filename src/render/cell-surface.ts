@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Layer, World } from "../world/types";
 import type { CellBuffers } from "./buffers";
+import { CellColourer } from "./cell-colourer";
 import type { MapStyle } from "./map-style";
 
 /** The filled cells and their border lines, coloured by a map style. */
@@ -10,7 +11,10 @@ export class CellSurface {
   private buffers: CellBuffers | null = null;
   private bordersVisible = true;
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(
+    private readonly scene: THREE.Scene,
+    private readonly colourer: CellColourer = new CellColourer(),
+  ) {}
 
   load(buffers: CellBuffers): void {
     this.dispose();
@@ -35,19 +39,8 @@ export class CellSurface {
   /** Colour every cell of `layer` with `style`. */
   paint(world: World, layer: Layer, style: MapStyle): void {
     if (!this.fill || !this.buffers) return;
-    const cells = world.layers[layer];
     const colours = this.fill.geometry.getAttribute("color") as THREE.BufferAttribute;
-    const data = colours.array as Float32Array;
-    const offsets = this.buffers.vertexOffsets;
-    const ctx = { seaLevel: world.seaLevel };
-    for (let i = 0; i < cells.length; i++) {
-      const [r, g, b] = style.cellColour(cells[i]!, ctx);
-      for (let v = offsets[i]!; v < offsets[i + 1]!; v++) {
-        data[v * 3] = r;
-        data[v * 3 + 1] = g;
-        data[v * 3 + 2] = b;
-      }
-    }
+    (colours.array as Float32Array).set(this.colourer.colour(world, layer, style, this.buffers));
     colours.needsUpdate = true;
   }
 
